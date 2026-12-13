@@ -191,6 +191,18 @@ func _check_bridge_solid_and_deck() -> void:
 			var hp: Vector3 = hit_ab["position"]
 			check_near(hp.y, deck_y, 0.05, "Cabeceira da ponte em x=%.1f alinhada ao tabuleiro" % ab_x)
 
+	# Regressão anti-z-fighting: terreno sob o tabuleiro deve estar rebaixado (nunca coplanar com o deck)
+	var max_under_deck_y: float = -100.0
+	for sx: float in [ValleyLayout.BRIDGE_WEST_X + 0.25, ValleyLayout.BRIDGE_WEST_X + 1.0, ValleyLayout.BRIDGE_EAST_X - 1.0, ValleyLayout.BRIDGE_EAST_X - 0.25]:
+		for sz_off: float in [-2.0, 0.0, 2.0]:
+			max_under_deck_y = maxf(max_under_deck_y, _world.height_at(sx, bz + sz_off))
+	check(
+		max_under_deck_y <= deck_y - 0.10,
+		"Ponte: terreno sob bordas do tabuleiro rebaixado sem z-fighting (max=%.3f vs deck=%.3f)" % [
+			max_under_deck_y, deck_y
+		]
+	)
+
 
 func _check_perimeter_fence_and_lots() -> void:
 	var space: PhysicsDirectSpaceState3D = _world.get_world_3d().direct_space_state

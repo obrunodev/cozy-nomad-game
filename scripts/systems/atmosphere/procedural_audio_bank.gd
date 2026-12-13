@@ -1,9 +1,126 @@
 class_name ProceduralAudioBank
 extends RefCounted
-## Sintetiza em RAM os stems de ambiente em loop e os one-shots dos eventos noturnos raros.
+## Sintetiza em RAM os stems de ambiente em loop, eventos noturnos raros, passos/pneus por superfície e SFX da bike.
 ## Permite áudio real imediato e testável no AudioServer, substituível por .ogg/.wav finais depois.
 
 const MIX_RATE: int = 22050
+
+static var _footstep_cache: Dictionary[StringName, AudioStreamRandomizer] = {}
+static var _tire_cache: Dictionary[StringName, AudioStreamWAV] = {}
+static var _bike_bell_cache: AudioStreamWAV = null
+static var _hop_land_cache: AudioStreamWAV = null
+
+
+## Resolve categoria sonora da superfície sob o jogador/bicicleta (&"wood", &"grass", &"forest", &"gravel").
+## Usa raycast rápido na camada TERRAIN (ponte/decks) + SurfaceMask em RAM (zero GPU->CPU readback).
+static func resolve_surface_sound_key(
+	world_3d: World3D, world_pos: Vector3, surface_mask: SurfaceMask
+) -> StringName:
+	if world_3d != null:
+		var space: PhysicsDirectSpaceState3D = world_3d.direct_space_state
+		var q := PhysicsRayQueryParameters3D.create(
+			world_pos + Vector3(0.0, 0.45, 0.0),
+			world_pos + Vector3(0.0, -0.75, 0.0),
+			PhysicsLayers.TERRAIN
+		)
+		var hit: Dictionary = space.intersect_ray(q)
+		if not hit.is_empty():
+			var col_obj: Variant = hit.get("collider", null)
+			if col_obj is Node:
+				var node: Node = col_obj as Node
+				var cname: String = node.name.to_lower()
+				var pname: String = node.get_parent().name.to_lower() if node.get_parent() != null else ""
+				if cname.contains("deck") or cname.contains("bridge") or pname.contains("deck") or pname.contains("bridge"):
+					return &"wood"
+
+	if surface_mask == null:
+		return &"grass"
+	var surf: int = surface_mask.get_surface_at(world_pos.x, world_pos.z)
+	if surf == SurfaceMask.SurfaceType.WATER and world_pos.y >= ValleyLayout.WATER_Y + 1.5:
+		return &"wood"
+	match surf:
+		SurfaceMask.SurfaceType.NATURAL_GRASS:
+			return &"grass"
+		SurfaceMask.SurfaceType.FOREST_FLOOR:
+			return &"forest"
+		_:
+			return &"gravel"
+
+
+static func get_footstep_randomizer(surface_key: StringName) -> AudioStreamRandomizer:
+	if _footstep_cache.has(surface_key):
+		return _footstep_cache[surface_key]
+	var rand_stream := AudioStreamRandomizer.new()
+	rand_stream.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	rand_stream.random_pitch = 1.09
+	rand_stream.random_volume_offset_db = 1.8
+	for variant_idx: int in 4:
+		rand_stream.add_stream(-1, _make_footstep_variant(surface_key, variant_idx), 1.0)
+	_footstep_cache[surface_key] = rand_stream
+	return rand_stream
+
+
+static func get_bike_tire_loop(surface_key: StringName) -> AudioStreamWAV:
+	if _tire_cache.has(surface_key):
+		return _tire_cache[surface_key]
+	var wav: AudioStreamWAV = null
+	match surface_key:
+		&"wood":
+			wav = _build_wood_roll_loop()
+		&"grass":
+			wav = _build_filtered_noise_loop(1.8, 0.14, 0.18, 3101, false)
+		&"forest":
+			wav = _build_filtered_noise_loop(1.8, 0.22, 0.22, 3102, false)
+		_:
+			# gravel / dirt
+			wav = _build_gravel_roll_loop()
+	_tire_cache[surface_key] = wav
+	return wav
+
+
+## Campainha clássica de bicicleta (trim-trim metálico alegre em RAM).
+static func get_bike_bell_stream() -> AudioStreamWAV:
+	if _bike_bell_cache != null:
+		return _bike_bell_cache
+	var duration: float = 0.58
+	var samples: int = int(duration * MIX_RATE)
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	for i: int in samples:
+		var t: float = float(i) / float(MIX_RATE)
+		# Dois toques rápidos de sino (0.00 s e 0.16 s)
+		var ring1: float = exp(-t * 11.5)
+		var ring2: float = exp(-maxf(t - 0.15, 0.0) * 9.5) if t >= 0.15 else 0.0
+		var env: float = clampf(ring1 * 0.78 + ring2 * 0.92, 0.0, 1.0)
+		var tone: float = (
+			sin(t * TAU * 1568.0) * 0.55
+			+ sin(t * TAU * 3136.0) * 0.28
+			+ sin(t * TAU * 4720.0) * 0.12
+		)
+		vals[i] = tone * env * 0.42
+	_bike_bell_cache = _pack_16bit_wav(vals, false)
+	return _bike_bell_cache
+
+
+## Som curto e macio de pouso (pulo a pé ou aterrissagem do bunny hop na bike).
+static func get_hop_land_stream() -> AudioStreamWAV:
+	if _hop_land_cache != null:
+		return _hop_land_cache
+	var duration: float = 0.16
+	var samples: int = int(duration * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4207
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	var lp: float = 0.0
+	for i: int in samples:
+		var t: float = float(i) / float(MIX_RATE)
+		var env: float = exp(-t * 28.0)
+		var thud: float = sin(t * TAU * lerpf(155.0, 68.0, clampf(t / duration, 0.0, 1.0))) * 0.52
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.18)
+		vals[i] = clampf((thud + lp * 0.38) * env * 0.55, -0.85, 0.85)
+	_hop_land_cache = _pack_16bit_wav(vals, false)
+	return _hop_land_cache
 
 
 static func get_wind_loop() -> AudioStreamWAV:
@@ -28,7 +145,6 @@ static func get_rain_shelter_loop() -> AudioStreamWAV:
 	for i: int in samples:
 		var n: float = rng.randf_range(-1.0, 1.0)
 		lp = lerpf(lp, n, 0.09)
-		# Pequenos toques abafados de gotas batendo na lona/teto
 		var tap: float = 0.0
 		if rng.randf() < 0.0018:
 			tap = rng.randf_range(0.18, 0.34)
@@ -61,6 +177,84 @@ static func build_rare_event_randomizer(event_id: StringName) -> AudioStreamRand
 		var clip: AudioStreamWAV = _make_rare_variant(event_id, variant_idx)
 		rand_stream.add_stream(-1, clip, 1.0)
 	return rand_stream
+
+
+static func _make_footstep_variant(surface_key: StringName, variant_idx: int) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5000 + variant_idx * 131 + surface_key.hash()
+	var duration: float = 0.13
+	var samples: int = int(duration * MIX_RATE)
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	var lp: float = 0.0
+
+	match surface_key:
+		&"wood":
+			var f0: float = 175.0 + float(variant_idx) * 14.0
+			for i: int in samples:
+				var t: float = float(i) / float(MIX_RATE)
+				var env: float = exp(-t * 32.0)
+				var knock: float = sin(t * TAU * f0) * 0.58 + sin(t * TAU * (f0 * 2.35)) * 0.25
+				lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.18)
+				vals[i] = clampf((knock + lp * 0.20) * env * 0.45, -0.85, 0.85)
+		&"gravel":
+			for i: int in samples:
+				var t: float = float(i) / float(MIX_RATE)
+				var env: float = sin(clampf(t / duration, 0.0, 1.0) * PI) * exp(-t * 14.0)
+				var grit: float = rng.randf_range(-1.0, 1.0)
+				lp = lerpf(lp, grit, 0.45)
+				var crunch: float = grit * 0.42 if rng.randf() < 0.04 else 0.0
+				vals[i] = clampf((lp * 0.55 + crunch) * env * 0.44, -0.85, 0.85)
+		&"forest":
+			for i: int in samples:
+				var t: float = float(i) / float(MIX_RATE)
+				var env: float = sin(clampf(t / duration, 0.0, 1.0) * PI) * exp(-t * 16.0)
+				lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.28)
+				var twig: float = rng.randf_range(-0.35, 0.35) if rng.randf() < 0.015 else 0.0
+				vals[i] = clampf((lp * 0.50 + twig) * env * 0.40, -0.85, 0.85)
+		_:
+			# grass (suave e macio)
+			for i: int in samples:
+				var t: float = float(i) / float(MIX_RATE)
+				var env: float = sin(clampf(t / duration, 0.0, 1.0) * PI) * exp(-t * 18.0)
+				lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.15)
+				vals[i] = clampf(lp * env * 0.38, -0.85, 0.85)
+
+	return _pack_16bit_wav(vals, false)
+
+
+static func _build_gravel_roll_loop() -> AudioStreamWAV:
+	var samples: int = int(1.8 * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3103
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	var lp: float = 0.0
+	for i: int in samples:
+		var n: float = rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, n, 0.34)
+		var pebble: float = rng.randf_range(-0.35, 0.35) if rng.randf() < 0.008 else 0.0
+		vals[i] = clampf((lp * 0.22 + pebble * 0.35), -0.85, 0.85)
+	_apply_loop_crossfade(vals, 512)
+	return _pack_16bit_wav(vals, true)
+
+
+static func _build_wood_roll_loop() -> AudioStreamWAV:
+	var samples: int = int(1.5 * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3104
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	var lp: float = 0.0
+	for i: int in samples:
+		var t: float = float(i) / float(MIX_RATE)
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.12)
+		# Ritmo suave de pranchas de madeira sob o pneu
+		var plank_pulse: float = pow(maxf(0.0, sin(t * TAU * 8.0)), 6.0)
+		var hollow: float = sin(t * TAU * 145.0) * plank_pulse * 0.24
+		vals[i] = clampf(lp * 0.14 + hollow, -0.85, 0.85)
+	_apply_loop_crossfade(vals, 512)
+	return _pack_16bit_wav(vals, true)
 
 
 static func _make_rare_variant(event_id: StringName, variant_idx: int) -> AudioStreamWAV:
@@ -99,7 +293,6 @@ static func _make_rare_variant(event_id: StringName, variant_idx: int) -> AudioS
 				lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.14)
 				vals[i] = lp * step_env * 0.36
 		_:
-			# distant_animal
 			var samples: int = int(0.85 * MIX_RATE)
 			vals.resize(samples)
 			var lp: float = 0.0

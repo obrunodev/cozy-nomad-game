@@ -10,6 +10,7 @@ const HUD_SCENE: PackedScene = preload("res://scenes/ui/game_hud.tscn")
 const CAMP_UI_SCENE: PackedScene = preload("res://scenes/ui/camp_ui.tscn")
 const VILLAGE_UI_SCENE: PackedScene = preload("res://scenes/ui/village_ui.tscn")
 const VIBETUBE_UI_SCENE: PackedScene = preload("res://scenes/ui/vibetube_ui.tscn")
+const PAUSE_MENU_UI_SCENE: PackedScene = preload("res://scenes/ui/pause_menu_ui.tscn")
 
 var world: ValleyWorld = null
 var player: PlayerController = null
@@ -26,6 +27,7 @@ var hud: GameHUD = null
 var camp_ui: CampUI = null
 var village_ui: VillageUI = null
 var vibetube_ui: VibeTubeUI = null
+var pause_menu_ui: PauseMenuUI = null
 
 var _initialized: bool = false
 
@@ -102,6 +104,17 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	add_child(vibetube_ui)
 	vibetube_ui.setup(clip_capture, player, hud, lighting)
 
+	pause_menu_ui = PAUSE_MENU_UI_SCENE.instantiate() as PauseMenuUI
+	add_child(pause_menu_ui)
+	pause_menu_ui.setup(
+		player,
+		camp_manager,
+		vibetube_ui,
+		hud,
+		Callable(self, "_save_interactive"),
+		Callable(self, "_load_interactive")
+	)
+
 	Events.vehicle_purchased.connect(_on_vehicle_purchased)
 
 	if load_existing_save and FileAccess.file_exists(save_path):
@@ -125,18 +138,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.pressed and not kev.echo:
 			if kev.physical_keycode == KEY_F5:
-				save_session(SaveSystem.DEFAULT_SAVE_PATH)
-				if hud != null:
-					hud.show_toast("Jogo salvo!", 2.5)
+				_save_interactive()
 			elif kev.physical_keycode == KEY_F9:
-				if FileAccess.file_exists(SaveSystem.DEFAULT_SAVE_PATH):
-					apply_saved_state(SaveSystem.load_game(SaveSystem.DEFAULT_SAVE_PATH))
-					if hud != null:
-						hud.show_toast("Save carregado!", 2.5)
+				_load_interactive()
 			elif kev.physical_keycode == KEY_R and old_car != null and is_instance_valid(old_car):
-				if player.current_state == PlayerController.PlayerState.ON_FOOT:
-					if player.global_position.distance_to(old_car.global_position) <= 4.0:
-						old_car.request_sleep_inside(player)
+				if player.current_state == PlayerController.PlayerState.ON_FOOT and not player.has_open_ui_menu():
+					if camp_manager == null or camp_manager.placing_kind.is_empty():
+						if player.global_position.distance_to(old_car.global_position) <= 4.0:
+							old_car.request_sleep_inside(player)
 
 
 func spawn_old_car(pos: Vector3 = Vector3.ZERO, yaw: float = -PI * 0.5) -> VehicleController:
@@ -195,7 +204,7 @@ func serialize_session() -> Dictionary[String, Variant]:
 		},
 		"player": {
 			"position": [player.global_position.x, player.global_position.y, player.global_position.z],
-			"yaw": player.global_rotation.y,
+			"yaw": player.get_aim_yaw(),
 			"state": "ON_FOOT",
 		},
 		"bicycle": {
@@ -298,6 +307,19 @@ func _on_day_slept_vibetube(_new_day: int, _wake_hour: float) -> void:
 	var paid: int = clip_capture.simulator.process_daily_payout(player.needs)
 	if paid > 0 and hud != null:
 		hud.show_toast("VibeTube creditou +$ %d hoje!" % paid, 3.5)
+
+
+func _save_interactive() -> void:
+	save_session(SaveSystem.DEFAULT_SAVE_PATH)
+	if hud != null:
+		hud.show_toast("Jogo salvo!", 2.5)
+
+
+func _load_interactive() -> void:
+	if FileAccess.file_exists(SaveSystem.DEFAULT_SAVE_PATH):
+		apply_saved_state(SaveSystem.load_game(SaveSystem.DEFAULT_SAVE_PATH))
+		if hud != null:
+			hud.show_toast("Save carregado!", 2.5)
 
 
 func _refuel_old_car() -> void:

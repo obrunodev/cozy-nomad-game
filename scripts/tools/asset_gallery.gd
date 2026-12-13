@@ -58,6 +58,18 @@ func run() -> void:
 			"Gallery %s altura dentro de [%.2f, %.2f] m (obtido %.2f m)" % [ename, min_h, max_h, aabb.size.y]
 		)
 
+	# Regressão anti-z-fighting: cabelo e cabeça do avatar nunca compartilham faces frontais/laterais coplanares
+	var head_aabb: AABB = EntityMeshes.get_player_head_mesh().get_aabb()
+	var hair_aabb: AABB = EntityMeshes.get_player_hair_mesh().get_aabb()
+	check(
+		hair_aabb.position.z <= -0.17,
+		"Avatar: frente do cabelo sobressai da testa sem z-fighting (hair_z=%.3f vs head_z=-0.160)" % hair_aabb.position.z
+	)
+	check(
+		absf(hair_aabb.position.x - head_aabb.position.x) >= 0.01,
+		"Avatar: laterais do cabelo afastadas da cabeça sem z-fighting (delta_x=%.3f)" % absf(hair_aabb.position.x - head_aabb.position.x)
+	)
+
 	if not is_headless and not shots_dir.is_empty():
 		# Foto 1: vista frontal (câmera em -Z olhando para +Z, vendo a frente -Z de cada asset)
 		_cam.position = Vector3(0.5, 4.0, -16.5)

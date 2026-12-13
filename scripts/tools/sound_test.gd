@@ -6,8 +6,21 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 
 func run() -> void:
 	_test_ambience_scheduler_rules()
+	_test_surface_and_bike_audio_bank()
 	await _test_synchronized_layers_and_audio_server()
 	finish()
+
+
+func _test_surface_and_bike_audio_bank() -> void:
+	for surf: StringName in [&"wood", &"grass", &"forest", &"gravel"]:
+		var step_rand: AudioStreamRandomizer = ProceduralAudioBank.get_footstep_randomizer(surf)
+		check(step_rand != null and step_rand.streams_count == 4, "AudioStreamRandomizer de passos '%s' possui 4 variações" % String(surf))
+		var tire_wav: AudioStreamWAV = ProceduralAudioBank.get_bike_tire_loop(surf)
+		check(tire_wav != null and tire_wav.data.size() > 1000, "Loop procedural de pneu '%s' sintetizado em RAM" % String(surf))
+	var bell_wav: AudioStreamWAV = ProceduralAudioBank.get_bike_bell_stream()
+	check(bell_wav != null and bell_wav.data.size() > 1000, "Campainha da bicicleta sintetizada em RAM")
+	var land_wav: AudioStreamWAV = ProceduralAudioBank.get_hop_land_stream()
+	check(land_wav != null and land_wav.data.size() > 500, "Som de aterrissagem sintetizado em RAM")
 
 
 func _test_ambience_scheduler_rules() -> void:

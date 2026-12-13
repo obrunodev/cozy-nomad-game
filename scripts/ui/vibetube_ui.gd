@@ -54,11 +54,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_phone"):
 		if _studio_panel.visible:
 			close_all()
+			get_viewport().set_input_as_handled()
 		elif _viewfinder_root.visible:
 			open_studio()
-		else:
+			get_viewport().set_input_as_handled()
+		elif not _player.has_open_ui_menu():
 			open_studio()
-		get_viewport().set_input_as_handled()
+			get_viewport().set_input_as_handled()
 		return
 
 	if _viewfinder_root.visible:
@@ -75,10 +77,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func is_viewfinder_open() -> bool:
+	return _viewfinder_root != null and _viewfinder_root.visible
+
+
 func open_viewfinder() -> void:
 	if _player == null:
 		return
 	_studio_panel.visible = false
+	_player.set_ui_menu_open(&"vibetube", false)
 	if _player.current_state != PlayerController.PlayerState.CAMERA_MODE:
 		_prev_state_before_camera = _player.current_state
 		if _prev_state_before_camera == PlayerController.PlayerState.ON_FOOT:
@@ -94,8 +101,7 @@ func open_studio() -> void:
 		_player.enter_state(_prev_state_before_camera)
 	_refresh_studio()
 	_studio_panel.visible = true
-	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_player.set_ui_menu_open(&"vibetube", true)
 
 
 func close_all() -> void:
@@ -103,8 +109,10 @@ func close_all() -> void:
 		_viewfinder_root.visible = false
 	if _studio_panel != null:
 		_studio_panel.visible = false
-	if _player != null and _player.current_state == PlayerController.PlayerState.CAMERA_MODE:
-		_player.enter_state(_prev_state_before_camera)
+	if _player != null:
+		_player.set_ui_menu_open(&"vibetube", false)
+		if _player.current_state == PlayerController.PlayerState.CAMERA_MODE:
+			_player.enter_state(_prev_state_before_camera)
 
 
 func _refresh_studio() -> void:

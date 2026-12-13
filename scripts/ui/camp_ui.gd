@@ -28,21 +28,39 @@ func setup(camp_manager: CampManager, player: PlayerController, hud: GameHUD) ->
 	_camp.camp_status_message.connect(_on_status_message)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _camp == null or _placement_banner == null:
 		return
 	var placing: bool = not _camp.placing_kind.is_empty()
 	_placement_banner.visible = placing
-	if placing and _camp.last_validation != null:
-		var ok: bool = _camp.last_validation.valid
-		_placement_label.text = "[E] Confirmar montagem · [Esc] Cancelar — %s" % _camp.last_validation.reason
-		_placement_label.modulate = Color(0.62, 0.96, 0.68) if ok else Color(1.0, 0.56, 0.52)
+	if placing:
+		if _player != null and not _player.has_open_ui_menu():
+			var rot_axis: float = Input.get_axis(&"rotate_right", &"rotate_left")
+			if absf(rot_axis) > 0.05:
+				_camp.rotate_placement(rot_axis * deg_to_rad(95.0) * delta)
+		if _camp.last_validation != null:
+			var ok: bool = _camp.last_validation.valid
+			_placement_label.text = "[E] Confirmar · [Scroll / Q-R] Girar · [Esc] Cancelar — %s" % _camp.last_validation.reason
+			_placement_label.modulate = Color(0.62, 0.96, 0.68) if ok else Color(1.0, 0.56, 0.52)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _camp == null or _player == null:
 		return
-	if not _camp.placing_kind.is_empty():
+	if not _camp.placing_kind.is_empty() and not _player.has_open_ui_menu():
+		if event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_camp.rotate_placement(deg_to_rad(15.0))
+				get_viewport().set_input_as_handled()
+				return
+			elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_camp.rotate_placement(deg_to_rad(-15.0))
+				get_viewport().set_input_as_handled()
+				return
+		if event.is_action_pressed(&"rotate_left") or event.is_action_pressed(&"rotate_right"):
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed(&"interact"):
 			_camp.confirm_placing()
 			get_viewport().set_input_as_handled()
@@ -51,7 +69,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
-	if _player.current_state == PlayerController.PlayerState.CAMP_SHELTER and _mode == &"none":
+	if _player.current_state == PlayerController.PlayerState.CAMP_SHELTER and _mode == &"none" and not _player.has_open_ui_menu():
 		if event.is_action_pressed(&"interact"):
 			open_shelter_menu()
 			get_viewport().set_input_as_handled()
@@ -60,9 +78,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"camp_menu"):
 		if _mode == &"camp_kit":
 			close_menu()
-		elif _player.current_state == PlayerController.PlayerState.ON_FOOT:
+			get_viewport().set_input_as_handled()
+		elif _player.current_state == PlayerController.PlayerState.ON_FOOT and not _player.has_open_ui_menu():
 			open_camp_kit_menu()
-		get_viewport().set_input_as_handled()
+			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"cancel") and _mode != &"none":
 		close_menu()
 		get_viewport().set_input_as_handled()
@@ -179,9 +198,9 @@ func _on_status_message(text: String) -> void:
 
 
 func _set_cursor_for_menu(menu_open: bool) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	if menu_open:
+	if _player != null:
+		_player.set_ui_menu_open(&"camp", menu_open)
+	elif menu_open and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -248,8 +267,8 @@ func _build_ui() -> void:
 	_placement_banner.anchor_right = 0.5
 	_placement_banner.anchor_top = 1.0
 	_placement_banner.anchor_bottom = 1.0
-	_placement_banner.offset_left = -280.0
-	_placement_banner.offset_right = 280.0
+	_placement_banner.offset_left = -350.0
+	_placement_banner.offset_right = 350.0
 	_placement_banner.offset_top = -104.0
 	_placement_banner.offset_bottom = -64.0
 	_placement_banner.visible = false

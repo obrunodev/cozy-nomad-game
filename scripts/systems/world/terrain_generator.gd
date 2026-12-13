@@ -276,6 +276,10 @@ func _step_4_carve_roads_with_grade_limit() -> void:
 
 
 func _step_5_finalize_bridge_abutments_and_channel() -> void:
+	# Rebaixa todo o terreno sob o vão real da ponte (incluindo bordas do tabuleiro)
+	# para evitar qualquer face coplanar (z-fighting) entre a estrada de cascalho/terra e o tabuleiro.
+	var cut_west_x: float = ValleyLayout.BRIDGE_WEST_X - 0.5
+	var cut_east_x: float = ValleyLayout.BRIDGE_EAST_X + 0.5
 	for iz: int in grid_res:
 		var wz: float = -ValleyLayout.HALF_SIZE + float(iz) * cell_size
 		if absf(wz - ValleyLayout.BRIDGE_Z) > 14.0:
@@ -283,10 +287,10 @@ func _step_5_finalize_bridge_abutments_and_channel() -> void:
 		for ix: int in grid_res:
 			var wx: float = -ValleyLayout.HALF_SIZE + float(ix) * cell_size
 			var idx: int = iz * grid_res + ix
-			if wx > ValleyLayout.BRIDGE_WEST_X + 0.8 and wx < ValleyLayout.BRIDGE_EAST_X - 0.8:
+			if wx >= cut_west_x and wx <= cut_east_x:
 				if absf(wz - ValleyLayout.BRIDGE_Z) <= ValleyLayout.BRIDGE_WIDTH * 0.5 + 4.0:
-					var edge_dist: float = minf(wx - (ValleyLayout.BRIDGE_WEST_X + 0.8), (ValleyLayout.BRIDGE_EAST_X - 0.8) - wx)
-					var clear_drop: float = lerpf(0.05, 4.4, _smoothstep(0.0, 5.2, edge_dist))
+					var edge_dist: float = minf(wx - cut_west_x, cut_east_x - wx)
+					var clear_drop: float = lerpf(0.32, 4.4, _smoothstep(0.0, 5.8, edge_dist))
 					heights[idx] = minf(heights[idx], ValleyLayout.BRIDGE_DECK_Y - clear_drop)
 				if layout.water_distance(wx, wz) <= 1.2:
 					heights[idx] = minf(heights[idx], ValleyLayout.RIVER_BED_Y + 0.2)

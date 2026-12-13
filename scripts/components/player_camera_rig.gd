@@ -1,0 +1,170 @@
+class_name PlayerCameraRig
+extends RefCounted
+## Gerencia câmera híbrida fluida do jogador: transição 1ª <-> 3ª pessoa, olhar livre em veículos
+## com recentralização, amortecimento de retorno do SpringArm3D atrás de troncos e head-bob opcional.
+
+const EYE_HEIGHT_FOOT: float = 1.56
+const EYE_HEIGHT_BIKE: float = 1.62
+const EYE_HEIGHT_CAR: float = 1.85
+const SPRING_LEN_FOOT: float = 3.6
+const SPRING_LEN_BIKE: float = 4.4
+const SPRING_LEN_CAR: float = 5.8
+const ALL_RENDER_LAYERS: int = 1048575
+
+var camera_pivot: Node3D = null
+var camera_spring: SpringArm3D = null
+var camera: Camera3D = null
+
+var pitch: float = -0.06
+var orbit_yaw: float = 0.0
+var _orbit_idle_timer: float = 0.0
+var _current_spring_len: float = 0.0
+var _target_spring_len: float = 0.0
+var _current_eye_y: float = EYE_HEIGHT_FOOT
+var _target_eye_y: float = EYE_HEIGHT_FOOT
+var _current_pitch_offset: float = 0.0
+var _target_pitch_offset: float = 0.0
+var _smoothed_cam_z: float = 0.0
+var _head_bob_offset: Vector3 = Vector3.ZERO
+
+
+func setup(p_pivot: Node3D, p_spring: SpringArm3D, p_camera: Camera3D) -> void:
+	camera_pivot = p_pivot
+	camera_spring = p_spring
+	camera = p_camera
+
+
+func reset_orbit() -> void:
+	orbit_yaw = 0.0
+	_orbit_idle_timer = 0.0
+
+
+func add_orbit_yaw(delta_rad: float) -> void:
+	orbit_yaw = wrapf(orbit_yaw + delta_rad, -PI, PI)
+	_orbit_idle_timer = 0.0
+
+
+func add_pitch(delta_rad: float) -> void:
+	pitch = clampf(pitch + delta_rad, deg_to_rad(-72.0), deg_to_rad(68.0))
+
+
+func apply_fov() -> void:
+	if camera != null:
+		camera.fov = clampf(GameSettings.fov, 58.0, 92.0)
+
+
+func configure_target(state: int, is_third_person: bool, instant: bool, bike_pitch: float = 0.0) -> void:
+	if camera_pivot == null or camera_spring == null or camera == null:
+		return
+
+	var eye_y: float = EYE_HEIGHT_FOOT
+	if state == PlayerController.PlayerState.RIDING_BIKE:
+		eye_y = EYE_HEIGHT_BIKE
+	elif state == PlayerController.PlayerState.DRIVING_VEHICLE:
+		eye_y = EYE_HEIGHT_CAR if is_third_person else 1.22
+
+	var target_len: float = 0.0
+	if is_third_person:
+		if state == PlayerController.PlayerState.DRIVING_VEHICLE:
+			target_len = SPRING_LEN_CAR
+		elif state == PlayerController.PlayerState.RIDING_BIKE:
+			target_len = SPRING_LEN_BIKE
+		else:
+			target_len = SPRING_LEN_FOOT
+
+	_target_eye_y = eye_y
+	_target_spring_len = target_len
+	_target_pitch_offset = deg_to_rad(-10.0) if is_third_person else 0.0
+
+	if instant:
+		_current_eye_y = _target_eye_y
+		_current_spring_len = _target_spring_len
+		_current_pitch_offset = _target_pitch_offset
+		_smoothed_cam_z = _target_spring_len
+		camera_pivot.position = Vector3(0.0, _current_eye_y, 0.0)
+		camera_spring.spring_length = _current_spring_len
+		camera.position.z = _smoothed_cam_z
+		camera.cull_mask = (
+			ALL_RENDER_LAYERS
+			if is_third_person
+			else (ALL_RENDER_LAYERS & (~PhysicsLayers.RENDER_PLAYER_FIRST_PERSON_HIDDEN))
+		)
+		apply_angles(state, is_third_person, bike_pitch)
+		camera.reset_physics_interpolation()
+
+
+func step(
+	delta: float,
+	state: int,
+	is_third_person: bool,
+	step_smooth_y: float,
+	veh_moving: bool,
+	menu_open: bool,
+	on_floor: bool,
+	horiz_speed: float,
+	gait_phase: float,
+	bike_pitch: float
+) -> void:
+	var cam_t: float = 1.0 - exp(-11.0 * delta)
+	_current_spring_len = lerpf(_current_spring_len, _target_spring_len, cam_t)
+	_current_eye_y = lerpf(_current_eye_y, _target_eye_y, cam_t)
+	_current_pitch_offset = lerpf(_current_pitch_offset, _target_pitch_offset, cam_t)
+
+	if camera_spring != null:
+		camera_spring.spring_length = _current_spring_len
+
+	if camera != null:
+		if _current_spring_len <= 0.35:
+			camera.cull_mask = ALL_RENDER_LAYERS & (~PhysicsLayers.RENDER_PLAYER_FIRST_PERSON_HIDDEN)
+		else:
+			camera.cull_mask = ALL_RENDER_LAYERS
+
+	if state == PlayerController.PlayerState.RIDING_BIKE or state == PlayerController.PlayerState.DRIVING_VEHICLE:
+		_orbit_idle_timer += delta
+		if _orbit_idle_timer > 1.1 and veh_moving and not menu_open:
+			orbit_yaw = lerpf(orbit_yaw, 0.0, 1.0 - exp(-2.8 * delta))
+	elif state != PlayerController.PlayerState.ON_FOOT or not is_third_person:
+		orbit_yaw = 0.0
+
+	var target_bob := Vector3.ZERO
+	if (
+		state == PlayerController.PlayerState.ON_FOOT
+		and not is_third_person
+		and GameSettings.head_bob_enabled
+		and on_floor
+		and not menu_open
+		and horiz_speed > 0.35
+	):
+		var bob_w: float = clampf(horiz_speed / PlayerController.WALK_SPEED, 0.0, 1.25)
+		target_bob = Vector3(
+			cos(gait_phase) * 0.009 * bob_w,
+			sin(gait_phase * 2.0) * 0.020 * bob_w,
+			0.0
+		)
+	_head_bob_offset = _head_bob_offset.lerp(target_bob, 1.0 - exp(-12.0 * delta))
+
+	if camera_pivot != null:
+		var bike_fp_z: float = -0.06 if (state == PlayerController.PlayerState.RIDING_BIKE and not is_third_person) else 0.0
+		camera_pivot.position = Vector3(_head_bob_offset.x, _current_eye_y + step_smooth_y + _head_bob_offset.y, bike_fp_z)
+		apply_angles(state, is_third_person, bike_pitch)
+
+	if camera_spring != null and camera != null:
+		var probe_z: float = camera_spring.get_hit_length()
+		if probe_z < _smoothed_cam_z:
+			_smoothed_cam_z = lerpf(_smoothed_cam_z, probe_z, 1.0 - exp(-26.0 * delta))
+			_smoothed_cam_z = minf(_smoothed_cam_z, probe_z)
+		else:
+			_smoothed_cam_z = lerpf(_smoothed_cam_z, probe_z, 1.0 - exp(-5.5 * delta))
+		camera.position.z = _smoothed_cam_z
+
+
+func apply_angles(state: int, is_third_person: bool, bike_pitch: float = 0.0) -> void:
+	if camera_pivot == null:
+		return
+	var extra_pitch: float = 0.0
+	if state == PlayerController.PlayerState.RIDING_BIKE and not is_third_person:
+		extra_pitch = bike_pitch * 0.45
+	var clamped_x: float = clampf(
+		pitch + _current_pitch_offset + extra_pitch, deg_to_rad(-72.0), deg_to_rad(55.0)
+	)
+	camera_pivot.rotation = Vector3(clamped_x, orbit_yaw, 0.0)
