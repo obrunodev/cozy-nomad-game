@@ -6,12 +6,14 @@ const VALLEY_WORLD_SCENE: PackedScene = preload("res://scenes/world/valley_world
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const BICYCLE_SCENE: PackedScene = preload("res://scenes/vehicles/bicycle.tscn")
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/game_hud.tscn")
+const CAMP_UI_SCENE: PackedScene = preload("res://scenes/ui/camp_ui.tscn")
 const TEST_ROUTES: Dictionary[String, String] = {
 	"--smoke-test": "res://scripts/tools/smoke_test.gd",
 	"--save-test": "res://scripts/tools/save_test.gd",
 	"--map-test": "res://scripts/tools/map_test.gd",
 	"--gallery": "res://scripts/tools/asset_gallery.gd",
 	"--drive-test": "res://scripts/tools/drive_test.gd",
+	"--camp-test": "res://scripts/tools/camp_test.gd",
 }
 
 
@@ -51,6 +53,15 @@ func _boot_interactive_game() -> void:
 	var hud: GameHUD = HUD_SCENE.instantiate() as GameHUD
 	add_child(hud)
 	hud.setup(player)
+
+	var camp_mgr := CampManager.new()
+	camp_mgr.name = "CampManager"
+	add_child(camp_mgr)
+	camp_mgr.setup(world, player)
+
+	var camp_ui: CampUI = CAMP_UI_SCENE.instantiate() as CampUI
+	add_child(camp_ui)
+	camp_ui.setup(camp_mgr, player, hud)
 
 
 func _run_check_tools() -> void:

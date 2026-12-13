@@ -1,0 +1,51 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/entities/camp_stove.gd" id="1_stove"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_stove"]
+height = 0.62
+radius = 0.52
+
+[sub_resource type="SphereMesh" id="SphereMesh_smoke"]
+radius = 0.14
+height = 0.28
+radial_segments = 6
+rings = 4
+
+[node name="CampStove" type="Node3D"]
+script = ExtResource("1_stove")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+unique_name_in_owner = true
+
+[node name="StaticBody3D" type="StaticBody3D" parent="."]
+collision_layer = 32
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="StaticBody3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.31, 0)
+shape = SubResource("CylinderShape3D_stove")
+
+[node name="FireLight" type="OmniLight3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
+light_color = Color(1, 0.62, 0.28, 1)
+light_energy = 1.6
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+omni_range = 7.5
+
+[node name="SmokeParticles" type="CPUParticles3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.66, 0)
+amount = 14
+lifetime = 2.4
+mesh = SubResource("SphereMesh_smoke")
+direction = Vector3(0, 1, 0)
+spread = 18.0
+gravity = Vector3(0, 0.25, 0)
+initial_velocity_min = 0.45
+initial_velocity_max = 0.85
+scale_amount_min = 0.6
+scale_amount_max = 1.5
+color = Color(0.88, 0.87, 0.84, 0.45)

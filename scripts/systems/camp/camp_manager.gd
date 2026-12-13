@@ -1,0 +1,313 @@
+class_name CampManager
+extends Node3D
+## Gerencia prévia de montagem verde/vermelha, barraca, fogareiro, receitas e modo abrigo.
+
+signal tent_menu_requested(tent: CampTent)
+signal stove_menu_requested(stove: CampStove)
+signal camp_status_message(text: String)
+signal sleep_completed(new_day: int, wake_hour: float)
+
+const TENT_SCENE: PackedScene = preload("res://scenes/camp/tent.tscn")
+const STOVE_SCENE: PackedScene = preload("res://scenes/camp/camp_stove.tscn")
+const WAKE_HOUR: float = 6.5
+
+var world: ValleyWorld = null
+var player: PlayerController = null
+var cooking: CookingSystem = CookingSystem.new()
+
+var active_tent: CampTent = null
+var active_stove: CampStove = null
+var current_shelter: Node3D = null
+var listening_in_shelter: bool = false
+
+var placing_kind: StringName = &""
+var last_validation: PlacementValidator.ValidationResult = null
+var _ghost_mesh: MeshInstance3D = null
+var _ghost_mat_ok: StandardMaterial3D = null
+var _ghost_mat_bad: StandardMaterial3D = null
+var _current_day: int = 1
+var _current_hour: float = 22.0
+
+
+func _ready() -> void:
+	_setup_ghost_materials()
+	Events.time_changed.connect(_on_time_changed)
+
+
+func setup(p_world: ValleyWorld, p_player: PlayerController) -> void:
+	world = p_world
+	player = p_player
+
+
+func _process(_delta: float) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	if active_stove != null and is_instance_valid(active_stove):
+		player.near_campfire = player.global_position.distance_to(active_stove.global_position) <= 6.5
+	else:
+		player.near_campfire = false
+
+	if not placing_kind.is_empty():
+		_update_ghost_in_front_of_player()
+
+
+func start_placing(kind: StringName) -> bool:
+	if player == null or world == null:
+		return false
+	if kind == &"tent" and (active_tent != null or not player.inventory.has_item(&"tent")):
+		camp_status_message.emit("Barraca indisponível na mochila.")
+		return false
+	if kind == &"camp_stove" and (active_stove != null or not player.inventory.has_item(&"camp_stove")):
+		camp_status_message.emit("Fogareiro indisponível na mochila.")
+		return false
+
+	placing_kind = kind
+	_ensure_ghost(kind)
+	_update_ghost_in_front_of_player()
+	return true
+
+
+func cancel_placing() -> void:
+	placing_kind = &""
+	if _ghost_mesh != null:
+		_ghost_mesh.visible = false
+
+
+## Atualiza o ghost diretamente em uma posição/rotação específica (usado em preview e testes).
+func update_ghost_at(world_xz: Vector2, yaw: float) -> PlacementValidator.ValidationResult:
+	var footprint: Vector3 = _footprint_for(placing_kind)
+	var exclude: Array[RID] = []
+	if player != null:
+		exclude.append(player.get_rid())
+	last_validation = PlacementValidator.validate_placement(
+		get_world_3d(), world.terrain, world.layout, world_xz, yaw, footprint, exclude
+	)
+	if _ghost_mesh != null:
+		_ghost_mesh.visible = true
+		_ghost_mesh.global_position = Vector3(world_xz.x, last_validation.ground_y, world_xz.y)
+		_ghost_mesh.global_rotation = Vector3(0.0, yaw, 0.0)
+		_ghost_mesh.material_override = _ghost_mat_ok if last_validation.valid else _ghost_mat_bad
+	return last_validation
+
+
+func confirm_placing() -> bool:
+	if placing_kind.is_empty() or _ghost_mesh == null or last_validation == null:
+		return false
+	if not last_validation.valid:
+		camp_status_message.emit(last_validation.reason)
+		return false
+	var pos := Vector2(_ghost_mesh.global_position.x, _ghost_mesh.global_position.z)
+	var yaw: float = _ghost_mesh.global_rotation.y
+	var kind: StringName = placing_kind
+	cancel_placing()
+	return place_at(kind, pos, yaw)
+
+
+func place_at(kind: StringName, world_xz: Vector2, yaw: float) -> bool:
+	if world == null or player == null:
+		return false
+	if not player.inventory.has_item(kind):
+		return false
+	var exclude: Array[RID] = [player.get_rid()]
+	var validation: PlacementValidator.ValidationResult = PlacementValidator.validate_placement(
+		get_world_3d(), world.terrain, world.layout, world_xz, yaw, _footprint_for(kind), exclude
+	)
+	last_validation = validation
+	if not validation.valid:
+		camp_status_message.emit(validation.reason)
+		return false
+
+	if kind == &"tent":
+		if active_tent != null:
+			return false
+		player.inventory.remove_item(&"tent", 1)
+		var tent: CampTent = TENT_SCENE.instantiate() as CampTent
+		tent.name = "ActiveTent"
+		add_child(tent)
+		tent.global_position = Vector3(world_xz.x, validation.ground_y, world_xz.y)
+		tent.global_rotation = Vector3(0.0, yaw, 0.0)
+		tent.interaction_requested.connect(_on_tent_interacted)
+		active_tent = tent
+		camp_status_message.emit("Barraca montada!")
+		return true
+
+	if kind == &"camp_stove":
+		if active_stove != null:
+			return false
+		player.inventory.remove_item(&"camp_stove", 1)
+		var stove: CampStove = STOVE_SCENE.instantiate() as CampStove
+		stove.name = "ActiveCampStove"
+		add_child(stove)
+		stove.global_position = Vector3(world_xz.x, validation.ground_y, world_xz.y)
+		stove.global_rotation = Vector3(0.0, yaw, 0.0)
+		stove.interaction_requested.connect(_on_stove_interacted)
+		active_stove = stove
+		camp_status_message.emit("Fogareiro aceso!")
+		return true
+
+	return false
+
+
+func pack_tent() -> bool:
+	if active_tent == null or player == null:
+		return false
+	if current_shelter == active_tent:
+		exit_shelter()
+	active_tent.queue_free()
+	active_tent = null
+	player.inventory.add_item(&"tent", 1)
+	camp_status_message.emit("Barraca recolhida para a mochila.")
+	return true
+
+
+func pack_stove() -> bool:
+	if active_stove == null or player == null:
+		return false
+	active_stove.queue_free()
+	active_stove = null
+	player.inventory.add_item(&"camp_stove", 1)
+	camp_status_message.emit("Fogareiro recolhido para a mochila.")
+	return true
+
+
+func cook_recipe(recipe_id: StringName) -> bool:
+	if player == null:
+		return false
+	var recipe: RecipeData = cooking.get_recipe(recipe_id)
+	if recipe == null:
+		return false
+	var ok: bool = cooking.cook(recipe, player.inventory, player.needs)
+	if ok:
+		if active_stove != null and is_instance_valid(active_stove):
+			active_stove.play_cooking_feedback()
+		camp_status_message.emit("Você preparou %s!" % recipe.display_name)
+	else:
+		camp_status_message.emit("Faltam ingredientes para %s." % recipe.display_name)
+	return ok
+
+
+func enter_tent_shelter(tent: CampTent) -> void:
+	if tent == null or player == null:
+		return
+	current_shelter = tent
+	listening_in_shelter = false
+	player.enter_state(PlayerController.PlayerState.CAMP_SHELTER)
+	# Posiciona a câmera na âncora interna olhando para a abertura frontal (-Z)
+	var eye_offset: float = PlayerController.EYE_HEIGHT_FOOT
+	var anchor_pos: Vector3 = tent.inside_anchor.global_position
+	player.teleport_to(anchor_pos - Vector3(0.0, eye_offset, 0.0), tent.global_rotation.y)
+	Events.shelter_entered.emit(&"tent")
+
+
+func enter_car_shelter(car: Node3D, inside_anchor: Marker3D) -> void:
+	if car == null or player == null:
+		return
+	current_shelter = car
+	listening_in_shelter = false
+	player.enter_state(PlayerController.PlayerState.CAMP_SHELTER)
+	var eye_offset: float = PlayerController.EYE_HEIGHT_FOOT
+	var anchor_pos: Vector3 = inside_anchor.global_position if inside_anchor != null else car.global_position + Vector3(0.0, 1.15, 0.0)
+	player.teleport_to(anchor_pos - Vector3(0.0, eye_offset, 0.0), car.global_rotation.y)
+	Events.shelter_entered.emit(&"car")
+
+
+func set_listening_to_night(enabled: bool) -> void:
+	listening_in_shelter = enabled
+	if enabled:
+		camp_status_message.emit("Curtindo o som da noite... ([E] opções · [Tab] gravar)")
+
+
+func sleep_until_morning(shelter_quality: float = 1.0) -> void:
+	if player == null:
+		return
+	var hours_to_sleep: float = WAKE_HOUR - _current_hour
+	var next_day: int = _current_day
+	if hours_to_sleep <= 1.0:
+		hours_to_sleep += 24.0
+		next_day += 1
+	hours_to_sleep = clampf(hours_to_sleep, 4.0, 11.0)
+
+	player.needs.apply_sleep(hours_to_sleep, shelter_quality)
+	_current_day = next_day
+	_current_hour = WAKE_HOUR
+	listening_in_shelter = false
+	Events.time_changed.emit(_current_day, _current_hour)
+	sleep_completed.emit(_current_day, _current_hour)
+	camp_status_message.emit("Bom dia! Dia %d · 06:30." % _current_day)
+
+
+func exit_shelter() -> void:
+	if player == null or current_shelter == null:
+		return
+	var exit_pos: Vector3 = current_shelter.global_position + Vector3(0.0, 0.1, -2.0)
+	var exit_yaw: float = current_shelter.global_rotation.y
+	var shelter_type: StringName = &"tent" if current_shelter is CampTent else &"car"
+	if current_shelter is CampTent:
+		var t: CampTent = current_shelter as CampTent
+		exit_pos = t.exit_anchor.global_position
+	elif current_shelter.get_node_or_null("ExitAnchor") != null:
+		exit_pos = (current_shelter.get_node("ExitAnchor") as Node3D).global_position
+
+	current_shelter = null
+	listening_in_shelter = false
+	player.enter_state(PlayerController.PlayerState.ON_FOOT)
+	player.teleport_to(exit_pos, exit_yaw)
+	Events.shelter_exited.emit(shelter_type)
+
+
+func _update_ghost_in_front_of_player() -> void:
+	if player == null or world == null:
+		return
+	var fwd: Vector3 = -player.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.001:
+		fwd = Vector3.FORWARD
+	fwd = fwd.normalized()
+	var dist: float = 3.6 if placing_kind == &"tent" else 2.5
+	var target_pos: Vector3 = player.global_position + fwd * dist
+	var yaw: float = player.global_rotation.y + PI # abertura da barraca voltada para o jogador
+	update_ghost_at(Vector2(target_pos.x, target_pos.z), yaw)
+
+
+func _ensure_ghost(kind: StringName) -> void:
+	if _ghost_mesh == null:
+		_ghost_mesh = MeshInstance3D.new()
+		_ghost_mesh.name = "PlacementGhost"
+		_ghost_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_ghost_mesh)
+	_ghost_mesh.mesh = CampMeshes.get_tent_mesh() if kind == &"tent" else CampMeshes.get_camp_stove_mesh()
+	_ghost_mesh.visible = true
+
+
+func _setup_ghost_materials() -> void:
+	_ghost_mat_ok = StandardMaterial3D.new()
+	_ghost_mat_ok.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost_mat_ok.albedo_color = Color(0.24, 0.88, 0.42, 0.56)
+	_ghost_mat_ok.emission_enabled = true
+	_ghost_mat_ok.emission = Color(0.16, 0.65, 0.28)
+	_ghost_mat_ok.emission_energy_multiplier = 0.5
+
+	_ghost_mat_bad = StandardMaterial3D.new()
+	_ghost_mat_bad.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost_mat_bad.albedo_color = Color(0.94, 0.24, 0.22, 0.58)
+	_ghost_mat_bad.emission_enabled = true
+	_ghost_mat_bad.emission = Color(0.76, 0.16, 0.14)
+	_ghost_mat_bad.emission_energy_multiplier = 0.5
+
+
+func _footprint_for(kind: StringName) -> Vector3:
+	return CampTent.FOOTPRINT_SIZE if kind == &"tent" else CampStove.FOOTPRINT_SIZE
+
+
+func _on_tent_interacted(tent: CampTent, _actor: Node) -> void:
+	enter_tent_shelter(tent)
+	tent_menu_requested.emit(tent)
+
+
+func _on_stove_interacted(stove: CampStove, _actor: Node) -> void:
+	stove_menu_requested.emit(stove)
+
+
+func _on_time_changed(day: int, hour: float) -> void:
+	_current_day = day
+	_current_hour = hour

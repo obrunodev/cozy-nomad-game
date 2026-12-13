@@ -64,14 +64,14 @@ $tabela = [ordered]@{
     "map"     = @("--path", ".", "--", "--map-test") + $fotosArg
     "gallery" = @("--path", ".", "--", "--gallery") + $fotosArg
     "drive"   = @("--path", ".", "--", "--drive-test") + $fotosArg
+    "camp"    = @("--path", ".", "--", "--camp-test") + $fotosArg
     # Próximas issues do MVP:
-    # "camp"     = @("--path", ".", "--", "--camp-test") + $fotosArg
     # "lighting" = @("--path", ".", "--", "--lighting-test") + $fotosArg
     # "sound"    = @("--path", ".", "--", "--sound-test")
     # "vibetube" = @("--headless", "--path", ".", "--", "--vibetube-test")
     # "bench"    = @("--path", ".", "--", "--bench")
 }
-$listaTodos = @("smoke", "save", "map", "gallery", "drive")
+$listaTodos = @("smoke", "save", "map", "gallery", "drive", "camp")
 
 $pedidos = @()
 foreach ($m in $Modos) {

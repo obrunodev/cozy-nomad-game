@@ -13,6 +13,7 @@ var _time_label: Label = null
 var _signal_label: Label = null
 var _prompt_panel: PanelContainer = null
 var _prompt_label: Label = null
+var _toast_panel: PanelContainer = null
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
 
@@ -38,18 +39,18 @@ func set_signal_available(available: bool) -> void:
 
 
 func show_toast(message: String, duration: float = 3.0) -> void:
-	if _toast_label == null:
+	if _toast_label == null or _toast_panel == null:
 		return
 	_toast_label.text = message
-	_toast_label.visible = true
+	_toast_panel.visible = true
 	_toast_timer = duration
 
 
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
-		if _toast_timer <= 0.0 and _toast_label != null:
-			_toast_label.visible = false
+		if _toast_timer <= 0.0 and _toast_panel != null:
+			_toast_panel.visible = false
 	_refresh_immediately()
 
 
@@ -214,19 +215,25 @@ func _build_layout() -> void:
 	_prompt_label.modulate = Color(1.0, 0.95, 0.82)
 	_prompt_panel.add_child(_prompt_label)
 
-	# Mensagem toast superior central
+	# Mensagem toast superior central (com painel escuro para alto contraste sob céu claro ou noite)
+	_toast_panel = PanelContainer.new()
+	_toast_panel.anchor_left = 0.5
+	_toast_panel.anchor_right = 0.5
+	_toast_panel.offset_left = -230.0
+	_toast_panel.offset_right = 230.0
+	_toast_panel.offset_top = 18.0
+	_toast_panel.offset_bottom = 54.0
+	_toast_panel.add_theme_stylebox_override("panel", _make_panel_style())
+	_toast_panel.visible = false
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_toast_panel)
+
 	_toast_label = Label.new()
-	_toast_label.anchor_left = 0.5
-	_toast_label.anchor_right = 0.5
-	_toast_label.offset_left = -220.0
-	_toast_label.offset_right = 220.0
-	_toast_label.offset_top = 24.0
-	_toast_label.offset_bottom = 52.0
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_label.add_theme_font_size_override("font_size", 15)
+	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_size_override("font_size", 14)
 	_toast_label.modulate = Color(1.0, 0.94, 0.72)
-	_toast_label.visible = false
-	root.add_child(_toast_label)
+	_toast_panel.add_child(_toast_label)
 
 	# Dicas discretas de controles no rodapé
 	var hints := Label.new()
