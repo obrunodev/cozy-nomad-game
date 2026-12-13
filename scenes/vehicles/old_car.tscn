@@ -1,0 +1,56 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/entities/vehicle_controller.gd" id="1_veh"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_car"]
+size = Vector3(1.74, 1.10, 3.96)
+
+[node name="OldCar" type="RigidBody3D"]
+collision_layer = 8
+collision_mask = 35
+mass = 1150.0
+script = ExtResource("1_veh")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0)
+shape = SubResource("BoxShape3D_car")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+unique_name_in_owner = true
+
+[node name="SeatAnchor" type="Marker3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.12, -0.10)
+
+[node name="InsideAnchor" type="Marker3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 0.45)
+
+[node name="ExitAnchor" type="Marker3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.75, 0.12, 0.0)
+
+[node name="CameraAnchor" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.48, 0.0)
+
+[node name="HeadlightLeft" type="SpotLight3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 0.992546, 0.121869, 0, -0.121869, 0.992546, -0.6, 0.72, -2.02)
+visible = false
+light_color = Color(1, 0.94, 0.78, 1)
+light_energy = 4.2
+distance_fade_enabled = true
+distance_fade_begin = 55.0
+spot_range = 34.0
+spot_angle = 36.0
+
+[node name="HeadlightRight" type="SpotLight3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 0.992546, 0.121869, 0, -0.121869, 0.992546, 0.6, 0.72, -2.02)
+visible = false
+light_color = Color(1, 0.94, 0.78, 1)
+light_energy = 4.2
+distance_fade_enabled = true
+distance_fade_begin = 55.0
+spot_range = 34.0
+spot_angle = 36.0

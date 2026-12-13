@@ -68,10 +68,9 @@ $tabela = [ordered]@{
     "lighting" = @("--path", ".", "--", "--lighting-test") + $fotosArg
     "sound"    = @("--path", ".", "--", "--sound-test")
     "vibetube" = @("--path", ".", "--", "--vibetube-test") + $fotosArg
-    # Próxima issue do MVP:
-    # "bench"    = @("--path", ".", "--", "--bench")
+    "bench"    = @("--path", ".", "--", "--bench")
 }
-$listaTodos = @("smoke", "save", "map", "gallery", "drive", "camp", "lighting", "sound", "vibetube")
+$listaTodos = @("smoke", "save", "map", "gallery", "drive", "camp", "lighting", "sound", "vibetube", "bench")
 
 $pedidos = @()
 foreach ($m in $Modos) {
