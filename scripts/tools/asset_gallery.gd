@@ -7,6 +7,8 @@ const ROCK_SCENE: PackedScene = preload("res://scenes/props/rock_prop.tscn")
 const SCENIC_SCENE: PackedScene = preload("res://scenes/world/scenic_spot.tscn")
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const BICYCLE_SCENE: PackedScene = preload("res://scenes/vehicles/bicycle.tscn")
+const TENT_SCENE: PackedScene = preload("res://scenes/camp/tent.tscn")
+const STOVE_SCENE: PackedScene = preload("res://scenes/camp/camp_stove.tscn")
 
 var _stage: Node3D = null
 var _cam: Camera3D = null
@@ -21,12 +23,14 @@ func run() -> void:
 	_setup_meter_grid_floor()
 
 	var entries: Array[Dictionary] = [
-		{"name": "Player_175cm", "node": _make_player_sample(), "x": -7.8, "min_h": 1.65, "max_h": 1.85},
-		{"name": "Bicycle", "node": _make_bicycle_sample(), "x": -5.2, "min_h": 0.95, "max_h": 1.20},
-		{"name": "RockProp", "node": ROCK_SCENE.instantiate(), "x": -2.4, "min_h": 0.90, "max_h": 1.35},
-		{"name": "ScenicSpot", "node": _make_scenic_sample(), "x": 0.6, "min_h": 1.90, "max_h": 2.30},
-		{"name": "RoundTree", "node": ROUND_TREE_SCENE.instantiate(), "x": 4.4, "min_h": 4.80, "max_h": 6.20},
-		{"name": "PineTree", "node": PINE_SCENE.instantiate(), "x": 8.8, "min_h": 6.50, "max_h": 7.60},
+		{"name": "Player_175cm", "node": _make_player_sample(), "x": -9.5, "min_h": 1.65, "max_h": 1.85},
+		{"name": "Bicycle", "node": _make_bicycle_sample(), "x": -7.0, "min_h": 0.95, "max_h": 1.20},
+		{"name": "CampStove", "node": STOVE_SCENE.instantiate(), "x": -4.8, "min_h": 0.45, "max_h": 0.80},
+		{"name": "CampTent", "node": TENT_SCENE.instantiate(), "x": -2.0, "min_h": 1.35, "max_h": 1.65},
+		{"name": "RockProp", "node": ROCK_SCENE.instantiate(), "x": 1.2, "min_h": 0.90, "max_h": 1.35},
+		{"name": "ScenicSpot", "node": _make_scenic_sample(), "x": 4.0, "min_h": 1.90, "max_h": 2.30},
+		{"name": "RoundTree", "node": ROUND_TREE_SCENE.instantiate(), "x": 7.6, "min_h": 4.80, "max_h": 6.20},
+		{"name": "PineTree", "node": PINE_SCENE.instantiate(), "x": 11.8, "min_h": 6.50, "max_h": 7.60},
 	]
 
 	for entry: Dictionary in entries:
