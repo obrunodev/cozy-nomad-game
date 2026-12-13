@@ -38,3 +38,7 @@ margin = 0.25
 unique_name_in_owner = true
 fov = 68.0
 far = 1400.0
+
+[node name="AudioListener3D" type="AudioListener3D" parent="CameraPivot/CameraSpring/Camera3D"]
+unique_name_in_owner = true
+current = true
