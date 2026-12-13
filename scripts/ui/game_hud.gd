@@ -13,12 +13,15 @@ var _fuel_label: Label = null
 var _job_label: Label = null
 var _time_label: Label = null
 var _signal_label: Label = null
+var _plan_label: Label = null
 var _prompt_panel: PanelContainer = null
 var _prompt_label: Label = null
 var _toast_panel: PanelContainer = null
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
+var _toast_queue: Array[Dictionary] = []
 
+var _forecast: WeatherForecast = null
 var _day_number: int = 1
 var _hour_value: float = 8.0
 var _weather_name: String = "Limpo"
@@ -33,9 +36,21 @@ func _ready() -> void:
 	Events.weather_changed.connect(_on_weather_changed)
 
 
-func setup(player: PlayerController) -> void:
+func _exit_tree() -> void:
+	if Events.time_changed.is_connected(_on_time_changed):
+		Events.time_changed.disconnect(_on_time_changed)
+	if Events.weather_changed.is_connected(_on_weather_changed):
+		Events.weather_changed.disconnect(_on_weather_changed)
+
+
+func setup(player: PlayerController, forecast: WeatherForecast = null) -> void:
 	_player = player
+	_forecast = forecast
 	_refresh_immediately()
+
+
+func set_forecast(forecast: WeatherForecast) -> void:
+	_forecast = forecast
 
 
 func set_signal_available(available: bool) -> void:
@@ -48,7 +63,18 @@ func set_extra_status(fuel_percent: float, active_job_text: String) -> void:
 
 
 func show_toast(message: String, duration: float = 3.0) -> void:
-	if _toast_label == null or _toast_panel == null:
+	if _toast_label == null or _toast_panel == null or message.is_empty():
+		return
+	if _toast_timer > 0.0 and _toast_panel.visible:
+		if _toast_label.text == message:
+			_toast_timer = maxf(_toast_timer, duration)
+			return
+		for item: Dictionary in _toast_queue:
+			if String(item.get("msg", "")) == message:
+				return
+		if _toast_queue.size() < 4:
+			_toast_queue.append({"msg": message, "dur": duration})
+			_toast_timer = minf(_toast_timer, 1.8)
 		return
 	_toast_label.text = message
 	_toast_panel.visible = true
@@ -58,8 +84,14 @@ func show_toast(message: String, duration: float = 3.0) -> void:
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
-		if _toast_timer <= 0.0 and _toast_panel != null:
-			_toast_panel.visible = false
+		if _toast_timer <= 0.0:
+			if not _toast_queue.is_empty():
+				var nxt: Dictionary = _toast_queue.pop_front() as Dictionary
+				_toast_label.text = String(nxt.get("msg", ""))
+				_toast_panel.visible = true
+				_toast_timer = float(nxt.get("dur", 3.0))
+			elif _toast_panel != null:
+				_toast_panel.visible = false
 	_refresh_immediately()
 
 
@@ -94,6 +126,16 @@ func _refresh_immediately() -> void:
 	if _signal_label != null:
 		_signal_label.text = "Sinal: Forte" if _has_signal else "Sinal: Sem rede"
 		_signal_label.modulate = Color(0.58, 0.90, 0.62) if _has_signal else Color(0.76, 0.72, 0.68)
+	if _plan_label != null:
+		_plan_label.visible = _forecast != null
+		if _forecast != null:
+			var ev_id: StringName = CampingSchedule.get_event_for_day(_day_number)
+			if not ev_id.is_empty():
+				_plan_label.text = "Hoje: %s" % CampingSchedule.get_event_short_title(ev_id)
+				_plan_label.modulate = Color(0.98, 0.86, 0.48)
+			else:
+				_plan_label.text = "Próx.: %s" % _forecast.get_next_block_label(_day_number, _hour_value)
+				_plan_label.modulate = Color(0.82, 0.86, 0.90)
 
 	var prompt_text: String = ""
 	if _player.current_state == PlayerController.PlayerState.RIDING_BIKE:
@@ -207,6 +249,12 @@ func _build_layout() -> void:
 	_signal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_signal_label.add_theme_font_size_override("font_size", 12)
 	tr_box.add_child(_signal_label)
+
+	_plan_label = Label.new()
+	_plan_label.visible = false
+	_plan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_plan_label.add_theme_font_size_override("font_size", 11)
+	tr_box.add_child(_plan_label)
 
 	# Ponto discreto central (retícula)
 	var dot := ColorRect.new()

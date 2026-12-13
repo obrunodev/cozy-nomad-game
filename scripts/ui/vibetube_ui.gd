@@ -6,11 +6,18 @@ var _capture: ClipCapture = null
 var _player: PlayerController = null
 var _hud: GameHUD = null
 var _lighting: WorldLighting = null
+var _journal: NomadJournal = null
+var _forecast: WeatherForecast = null
 
 var _viewfinder_root: Control = null
 var _vf_tags_label: Label = null
 var _vf_score_label: Label = null
 var _studio_panel: PanelContainer = null
+var _tab_buttons: Dictionary[StringName, Button] = {}
+var _studio_scroll: ScrollContainer = null
+var _journal_scroll: ScrollContainer = null
+var _journal_panel: JournalPanel = null
+var _active_tab: StringName = &"studio"
 var _stats_label: Label = null
 var _signal_banner: Label = null
 var _clips_box: VBoxContainer = null
@@ -29,12 +36,16 @@ func setup(
 	capture: ClipCapture,
 	player: PlayerController,
 	hud: GameHUD,
-	lighting: WorldLighting
+	lighting: WorldLighting,
+	journal: NomadJournal = null,
+	forecast: WeatherForecast = null
 ) -> void:
 	_capture = capture
 	_player = player
 	_hud = hud
 	_lighting = lighting
+	_journal = journal
+	_forecast = forecast
 
 
 func _process(_delta: float) -> void:
@@ -93,15 +104,35 @@ func open_viewfinder() -> void:
 	_viewfinder_root.visible = true
 
 
-func open_studio() -> void:
+func open_studio(tab_id: StringName = &"studio") -> void:
 	if _player == null or _capture == null:
 		return
 	_viewfinder_root.visible = false
 	if _player.current_state == PlayerController.PlayerState.CAMERA_MODE:
 		_player.enter_state(_prev_state_before_camera)
 	_refresh_studio()
+	select_phone_tab(tab_id)
 	_studio_panel.visible = true
 	_player.set_ui_menu_open(&"vibetube", true)
+
+
+func open_journal() -> void:
+	open_studio(&"journal")
+
+
+func select_phone_tab(tab_id: StringName) -> void:
+	_active_tab = tab_id
+	if _studio_scroll != null:
+		_studio_scroll.visible = (tab_id == &"studio")
+	if _journal_scroll != null:
+		_journal_scroll.visible = (tab_id == &"journal")
+	for key: StringName in _tab_buttons.keys():
+		var btn: Button = _tab_buttons[key]
+		btn.modulate = Color(1.0, 0.92, 0.70) if key == tab_id else Color(0.76, 0.74, 0.70)
+	if tab_id == &"journal" and _journal_panel != null:
+		var day_num: int = _lighting.day_count if _lighting != null else 1
+		var hour_val: float = _lighting.hour if _lighting != null else 8.0
+		_journal_panel.refresh(_journal, _forecast, day_num, hour_val)
 
 
 func close_all() -> void:
@@ -284,29 +315,54 @@ func _build_ui() -> void:
 	_vf_score_label.modulate = Color(0.86, 0.92, 0.88)
 	vf_vbox.add_child(_vf_score_label)
 
-	# 2) Painel do Celular / VibeTube Studio
+	# 2) Painel do Celular / VibeTube Studio & Diário do Nômade
 	_studio_panel = PanelContainer.new()
 	_studio_panel.anchor_left = 0.5
 	_studio_panel.anchor_right = 0.5
 	_studio_panel.anchor_top = 0.5
 	_studio_panel.anchor_bottom = 0.5
-	_studio_panel.offset_left = -310.0
-	_studio_panel.offset_right = 310.0
-	_studio_panel.offset_top = -185.0
-	_studio_panel.offset_bottom = 185.0
+	_studio_panel.offset_left = -340.0
+	_studio_panel.offset_right = 340.0
+	_studio_panel.offset_top = -245.0
+	_studio_panel.offset_bottom = 245.0
 	_studio_panel.visible = false
 	_studio_panel.add_theme_stylebox_override("panel", _panel_style())
 	root.add_child(_studio_panel)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	_studio_panel.add_child(vbox)
+	var outer_vbox := VBoxContainer.new()
+	outer_vbox.add_theme_constant_override("separation", 8)
+	_studio_panel.add_child(outer_vbox)
+
+	var tabs_row := HBoxContainer.new()
+	tabs_row.add_theme_constant_override("separation", 8)
+	outer_vbox.add_child(tabs_row)
 
 	var header := Label.new()
-	header.text = "▶ VIBETUBE STUDIO — Canal Nômade"
-	header.add_theme_font_size_override("font_size", 18)
-	header.modulate = Color(1.0, 0.44, 0.36)
-	vbox.add_child(header)
+	header.text = "CELULAR NÔMADE"
+	header.add_theme_font_size_override("font_size", 16)
+	header.modulate = Color(1.0, 0.48, 0.38)
+	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs_row.add_child(header)
+
+	_add_phone_tab_button(tabs_row, &"studio", "▶ VibeTube")
+	_add_phone_tab_button(tabs_row, &"journal", "📓 Diário")
+
+	var tab_sep := HSeparator.new()
+	outer_vbox.add_child(tab_sep)
+
+	var content_holder := Control.new()
+	content_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer_vbox.add_child(content_holder)
+
+	_studio_scroll = ScrollContainer.new()
+	_studio_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_studio_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content_holder.add_child(_studio_scroll)
+
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 8)
+	_studio_scroll.add_child(vbox)
 
 	_stats_label = Label.new()
 	_stats_label.add_theme_font_size_override("font_size", 14)
@@ -347,10 +403,33 @@ func _build_ui() -> void:
 	_videos_box.add_theme_constant_override("separation", 4)
 	vbox.add_child(_videos_box)
 
+	_journal_scroll = ScrollContainer.new()
+	_journal_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_journal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_journal_scroll.visible = false
+	content_holder.add_child(_journal_scroll)
+
+	var journal_margin := MarginContainer.new()
+	journal_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	journal_margin.add_theme_constant_override("margin_right", 12)
+	_journal_scroll.add_child(journal_margin)
+
+	_journal_panel = JournalPanel.new()
+	journal_margin.add_child(_journal_panel)
+
 	var close_btn := Button.new()
-	close_btn.text = "Fechar Celular"
+	close_btn.text = "Fechar Celular [Tab / Esc]"
 	close_btn.pressed.connect(close_all)
-	vbox.add_child(close_btn)
+	outer_vbox.add_child(close_btn)
+
+
+func _add_phone_tab_button(parent: HBoxContainer, tab_id: StringName, label: String) -> void:
+	var btn := Button.new()
+	btn.text = label
+	btn.custom_minimum_size = Vector2(126.0, 30.0)
+	btn.pressed.connect(func() -> void: select_phone_tab(tab_id))
+	parent.add_child(btn)
+	_tab_buttons[tab_id] = btn
 
 
 func _panel_style() -> StyleBoxFlat:

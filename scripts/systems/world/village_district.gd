@@ -39,7 +39,7 @@ func set_display_car_sold(_sold: bool) -> void:
 
 func _build_entrance_gate(pos: Vector3, yaw: float) -> void:
 	var st: VillageStation = _create_station(
-		&"exit_gate", "[E] Portão de Saída · Estrada para a Vila (Em breve)", pos, yaw, Vector3(0.0, 1.2, -2.0)
+		&"exit_gate", "[E] Portão de Saída · Estrada para a Vila", pos, yaw, Vector3(0.0, 1.2, -2.0)
 	)
 	var body: StaticBody3D = _make_solid_body(st)
 
