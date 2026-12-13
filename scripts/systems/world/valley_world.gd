@@ -11,6 +11,7 @@ var layout: ValleyLayout = null
 var terrain: TerrainGenerator = null
 var prop_scatter: PropScatter = null
 var bridge: ValleyBridge = null
+var village: VillageDistrict = null
 var scenic_nodes: Array[ScenicSpot] = []
 var terrain_body: StaticBody3D = null
 var terrain_mesh_instance: MeshInstance3D = null
@@ -40,6 +41,7 @@ func build_world() -> void:
 	_build_terrain_nodes()
 	_build_water_node()
 	_build_bridge_node()
+	_build_village_node()
 	_build_scenic_spots()
 	_build_vegetation()
 
@@ -137,6 +139,13 @@ func _build_bridge_node() -> void:
 	bridge.position = layout.bridge_center_world()
 	bridge.build(layout.bridge_length() + 1.2, ValleyLayout.BRIDGE_WIDTH)
 	add_child(bridge)
+
+
+func _build_village_node() -> void:
+	village = VillageDistrict.new()
+	village.name = "VillageDistrict"
+	add_child(village)
+	village.build()
 
 
 func _build_scenic_spots() -> void:

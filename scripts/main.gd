@@ -7,6 +7,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const BICYCLE_SCENE: PackedScene = preload("res://scenes/vehicles/bicycle.tscn")
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/game_hud.tscn")
 const CAMP_UI_SCENE: PackedScene = preload("res://scenes/ui/camp_ui.tscn")
+const VILLAGE_UI_SCENE: PackedScene = preload("res://scenes/ui/village_ui.tscn")
 const TEST_ROUTES: Dictionary[String, String] = {
 	"--smoke-test": "res://scripts/tools/smoke_test.gd",
 	"--save-test": "res://scripts/tools/save_test.gd",
@@ -80,6 +81,15 @@ func _boot_interactive_game() -> void:
 	ambience.name = "AmbienceDirector"
 	add_child(ambience)
 	ambience.setup(world.layout, world.get_surface_mask(), lighting, weather, player)
+
+	var village_mgr := VillageManager.new()
+	village_mgr.name = "VillageManager"
+	add_child(village_mgr)
+	village_mgr.setup(world, player, hud)
+
+	var village_ui: VillageUI = VILLAGE_UI_SCENE.instantiate() as VillageUI
+	add_child(village_ui)
+	village_ui.setup(village_mgr, player, hud)
 
 
 func _run_check_tools() -> void:

@@ -119,6 +119,55 @@ static func get_bicycle_mesh() -> ArrayMesh:
 	return mesh
 
 
+## 1º Carro Velho Compacto (4.1 x 1.56 x 1.78 m, pivô y = 0 tocando pneus no chão, frente -Z).
+static func get_old_car_mesh() -> ArrayMesh:
+	if _cache.has(&"old_car"):
+		return _cache[&"old_car"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var body_paint := Color(0.28, 0.56, 0.62)
+	var roof_paint := Color(0.92, 0.88, 0.78)
+	var bumper := Color(0.28, 0.29, 0.31)
+	var glass := Color(0.68, 0.82, 0.90)
+	var tire := Color(0.13, 0.14, 0.15)
+	var rim := Color(0.76, 0.76, 0.74)
+	var headlight := Color(1.0, 0.95, 0.74)
+	var taillight := Color(0.86, 0.22, 0.20)
+	var rack := Color(0.32, 0.24, 0.17)
+
+	# 4 rodas (raio 0.34 m -> centro y = 0.34 m, base exata y = 0.0)
+	for sx: float in [-0.82, 0.82]:
+		for sz: float in [-1.26, 1.26]:
+			_wheel(st, Vector3(sx, 0.34, sz), 0.34, 0.22, 12, tire, rim)
+
+	# Chassi / lataria inferior (frente em -Z, comprimento 4.05 m, largura 1.76 m)
+	_box(st, Vector3(0.0, 0.62, 0.0), Vector3(1.74, 0.56, 3.96), body_paint)
+	# Capô frontal (-Z) levemente rebaixado + para-choques
+	_box(st, Vector3(0.0, 0.42, -2.02), Vector3(1.78, 0.22, 0.16), bumper)
+	_box(st, Vector3(0.0, 0.42, 2.02), Vector3(1.78, 0.22, 0.16), bumper)
+	# Cabine / teto estilo perua/hatch retrô aconchegante (altura total 1.54 m)
+	_box(st, Vector3(0.0, 1.18, 0.24), Vector3(1.56, 0.58, 2.18), roof_paint)
+	# Para-brisa (-Z) e vidro traseiro (+Z) e janelas laterais
+	_box(st, Vector3(0.0, 1.16, -0.86), Vector3(1.42, 0.44, 0.06), glass)
+	_box(st, Vector3(0.0, 1.16, 1.34), Vector3(1.42, 0.44, 0.06), glass)
+	_box(st, Vector3(-0.79, 1.16, 0.24), Vector3(0.06, 0.42, 1.88), glass)
+	_box(st, Vector3(0.79, 1.16, 0.24), Vector3(0.06, 0.42, 1.88), glass)
+	# Bagageiro de teto para barraca/equipamentos
+	_box(st, Vector3(0.0, 1.51, 0.30), Vector3(1.26, 0.07, 1.44), rack)
+	# Faróis (-Z) e lanternas traseiras (+Z)
+	_box(st, Vector3(-0.60, 0.68, -1.99), Vector3(0.28, 0.18, 0.06), headlight)
+	_box(st, Vector3(0.60, 0.68, -1.99), Vector3(0.28, 0.18, 0.06), headlight)
+	_box(st, Vector3(-0.62, 0.68, 1.99), Vector3(0.26, 0.16, 0.06), taillight)
+	_box(st, Vector3(0.62, 0.68, 1.99), Vector3(0.26, 0.16, 0.06), taillight)
+
+	st.generate_normals()
+	var mesh: ArrayMesh = st.commit()
+	mesh.surface_set_material(0, WorldMaterials.get_vertex_color_material(&"car_vc", 0.34, false))
+	_cache[&"old_car"] = mesh
+	return mesh
+
+
 static func clear_cache() -> void:
 	_cache.clear()
 
