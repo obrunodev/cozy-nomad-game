@@ -28,6 +28,7 @@ func run() -> void:
 	_check_roads_alignment_and_grade()
 	_check_bridge_solid_and_deck()
 	_check_village_and_scenic_spots()
+	_check_village_services_and_economy()
 	_check_water_bed_depth()
 
 	await _capture_inspection_shots()
@@ -207,6 +208,40 @@ func _check_village_and_scenic_spots() -> void:
 		check_near(spot.position.y, ground_y, 0.05, "Ponto cênico %s apoiado no chão" % String(spot.spot_id))
 
 
+func _check_village_services_and_economy() -> void:
+	check(_world.village != null, "VillageDistrict instanciado no platô do vilarejo")
+	if _world.village == null:
+		return
+	for sid: StringName in [&"shop", &"job_board", &"fuel_pump", &"car_dealer", &"wifi_plaza"]:
+		check(_world.village.stations.has(sid), "Estação do vilarejo presente: %s" % String(sid))
+
+	# Cobertura de sinal: forte no vilarejo e no mirante; sem rede na floresta profunda
+	check(
+		SignalCoverage.has_signal_at(Vector3(ValleyLayout.VILLAGE_CENTER.x, 9.0, ValleyLayout.VILLAGE_CENTER.y)),
+		"Sinal de internet forte no vilarejo"
+	)
+	check(SignalCoverage.has_signal_at(Vector3(315.0, 17.5, -275.0)), "Sinal de internet forte no Mirante do Pinhal")
+	check(not SignalCoverage.has_signal_at(Vector3(-315.0, 10.5, 295.0)), "Sem sinal na Clareira dos Pinheiros")
+
+	# Fluxo econômico: bico Tier 0 -> dinheiro -> compra na mercearia -> carro bloqueado até atingir preço
+	var needs := NeedsSimulator.new()
+	var inv := Inventory.new()
+	inv.setup_starter_pack()
+	var board := JobBoard.new()
+	var shop := ShopSystem.new()
+
+	check(not board.accept_job(&"job_overlook_cargo", 0), "Bico Tier 1 bloqueado sem 1º carro")
+	check(board.accept_job(&"job_bridge_delivery", 0), "Bico Tier 0 aceito com bicicleta")
+	var money_before: int = needs.money
+	var reward: int = board.try_complete_at_position(Vector3(-58.0, 8.2, 82.0), needs)
+	check(reward == 35 and needs.money == money_before + 35, "Conclusão de bico Tier 0 paga +$ 35")
+
+	var ramen_before: int = inv.get_count(&"ramen_pack")
+	check(shop.buy_item(&"ramen_pack", inv, needs), "Compra na mercearia bem-sucedida")
+	check(inv.get_count(&"ramen_pack") == ramen_before + 1, "Item comprado entra na mochila")
+	check(not needs.try_spend_money(VillageManager.OLD_CAR_PRICE), "1º Carro Velho bloqueado até atingir $ 450")
+
+
 func _check_water_bed_depth() -> void:
 	var lake_bed: float = _world.height_at(ValleyLayout.LAKE_CENTER.x, ValleyLayout.LAKE_CENTER.y)
 	check(
@@ -260,6 +295,28 @@ func _capture_inspection_shots() -> void:
 		"map_07_lake_scenic",
 		lake_spot.global_position + front_dir * 4.5 + Vector3(1.5, 1.8, 0.0),
 		lake_spot.global_position + Vector3(0.0, 1.4, 0.0)
+	)
+
+	# Vilarejo aberto de dia e à noite (23:00 com luzes quentes)
+	var lighting := WorldLighting.new()
+	lighting.paused = true
+	main.add_child(lighting)
+	lighting.setup(_world.world_environment, _world.sun_light)
+
+	lighting.set_time(1, 12.0)
+	await wait_frames(2)
+	await _shoot(
+		"map_08_village_day",
+		Vector3(-196.0, ValleyLayout.VILLAGE_Y + 9.5, 72.0),
+		Vector3(-226.0, ValleyLayout.VILLAGE_Y + 2.0, 110.0)
+	)
+
+	lighting.set_time(1, 23.0)
+	await wait_frames(3)
+	await _shoot(
+		"map_09_village_night",
+		Vector3(-196.0, ValleyLayout.VILLAGE_Y + 9.5, 72.0),
+		Vector3(-226.0, ValleyLayout.VILLAGE_Y + 2.0, 110.0)
 	)
 
 
