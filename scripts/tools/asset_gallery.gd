@@ -5,6 +5,8 @@ const PINE_SCENE: PackedScene = preload("res://scenes/props/pine_tree.tscn")
 const ROUND_TREE_SCENE: PackedScene = preload("res://scenes/props/round_tree.tscn")
 const ROCK_SCENE: PackedScene = preload("res://scenes/props/rock_prop.tscn")
 const SCENIC_SCENE: PackedScene = preload("res://scenes/world/scenic_spot.tscn")
+const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
+const BICYCLE_SCENE: PackedScene = preload("res://scenes/vehicles/bicycle.tscn")
 
 var _stage: Node3D = null
 var _cam: Camera3D = null
@@ -19,11 +21,12 @@ func run() -> void:
 	_setup_meter_grid_floor()
 
 	var entries: Array[Dictionary] = [
-		{"name": "HumanRef_175cm", "node": _make_human_ref(), "x": -6.0, "min_h": 1.65, "max_h": 1.85},
-		{"name": "RockProp", "node": ROCK_SCENE.instantiate(), "x": -3.2, "min_h": 0.90, "max_h": 1.35},
-		{"name": "ScenicSpot", "node": _make_scenic_sample(), "x": 0.0, "min_h": 1.90, "max_h": 2.30},
-		{"name": "RoundTree", "node": ROUND_TREE_SCENE.instantiate(), "x": 3.8, "min_h": 4.80, "max_h": 6.20},
-		{"name": "PineTree", "node": PINE_SCENE.instantiate(), "x": 8.2, "min_h": 6.50, "max_h": 7.60},
+		{"name": "Player_175cm", "node": _make_player_sample(), "x": -7.8, "min_h": 1.65, "max_h": 1.85},
+		{"name": "Bicycle", "node": _make_bicycle_sample(), "x": -5.2, "min_h": 0.95, "max_h": 1.20},
+		{"name": "RockProp", "node": ROCK_SCENE.instantiate(), "x": -2.4, "min_h": 0.90, "max_h": 1.35},
+		{"name": "ScenicSpot", "node": _make_scenic_sample(), "x": 0.6, "min_h": 1.90, "max_h": 2.30},
+		{"name": "RoundTree", "node": ROUND_TREE_SCENE.instantiate(), "x": 4.4, "min_h": 4.80, "max_h": 6.20},
+		{"name": "PineTree", "node": PINE_SCENE.instantiate(), "x": 8.8, "min_h": 6.50, "max_h": 7.60},
 	]
 
 	for entry: Dictionary in entries:
@@ -64,19 +67,16 @@ func run() -> void:
 	finish()
 
 
-func _make_human_ref() -> Node3D:
-	var wrap := PropWrapper.new()
-	wrap.name = "HumanRef"
-	wrap.default_mesh_kind = "human_ref"
-	var vr := Node3D.new()
-	vr.name = "VisualRoot"
-	vr.unique_name_in_owner = true
-	wrap.add_child(vr)
-	vr.owner = wrap
-	var mi := MeshInstance3D.new()
-	mi.mesh = PropMeshes.get_human_scale_ref_mesh()
-	vr.add_child(mi)
-	return wrap
+func _make_player_sample() -> Node3D:
+	var p: PlayerController = PLAYER_SCENE.instantiate() as PlayerController
+	p.process_mode = Node.PROCESS_MODE_DISABLED
+	return p
+
+
+func _make_bicycle_sample() -> Node3D:
+	var b: BicycleController = BICYCLE_SCENE.instantiate() as BicycleController
+	b.process_mode = Node.PROCESS_MODE_DISABLED
+	return b
 
 
 func _make_scenic_sample() -> Node3D:
