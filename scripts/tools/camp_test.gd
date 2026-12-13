@@ -132,11 +132,14 @@ func _test_placement_rejections_and_hybrid_acceptance() -> void:
 	var p_pos := Vector3(lot1_pos.x + view_off.x, _world.height_at(lot1_pos.x + view_off.x, lot1_pos.y + view_off.z) + 0.08, lot1_pos.y + view_off.z)
 	var to_lot := (lot1_pos - Vector2(p_pos.x, p_pos.z)).normalized()
 	_player.teleport_to(p_pos, atan2(-to_lot.x, -to_lot.y))
+	_camp.rotate_placement(deg_to_rad(30.0))
+	check_near(_camp.placement_yaw_offset, deg_to_rad(30.0), 0.001, "Rotação da prévia de acampamento ajusta placement_yaw_offset")
 	_camp.update_ghost_at(lot1_pos, lot1_yaw)
 	await wait_frames(2)
 	check(_camp.last_validation.valid, "Prévia no deck do Lote 01 fica verde (válida)")
 	await take_shot("camp_02_preview_valid")
 	_camp.cancel_placing()
+	check_near(_camp.placement_yaw_offset, 0.0, 0.001, "Cancelar prévia zera rotação de acampamento")
 
 
 func _test_build_cook_shelter_sleep_and_pack() -> void:

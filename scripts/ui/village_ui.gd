@@ -116,6 +116,8 @@ func open_fuel_pump() -> void:
 func close_menu() -> void:
 	if _panel != null:
 		_panel.visible = false
+	if _player != null:
+		_player.set_ui_menu_open(&"village", false)
 
 
 func _on_open_station_ui(station_id: StringName) -> void:
@@ -141,7 +143,9 @@ func _show(title: String, subtitle: String) -> void:
 	for child: Node in _list_box.get_children():
 		child.queue_free()
 	_panel.visible = true
-	if DisplayServer.get_name() != "headless":
+	if _player != null:
+		_player.set_ui_menu_open(&"village", true)
+	elif DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 

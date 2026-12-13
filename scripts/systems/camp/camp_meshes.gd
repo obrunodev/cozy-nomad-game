@@ -45,19 +45,19 @@ static func get_tent_mesh() -> ArrayMesh:
 	_sloped_wall(st, -1.0, half_l * 2.0, half_w, peak_h, wall_t, col_canvas_out, col_canvas_in)
 	_sloped_wall(st, 1.0, half_l * 2.0, half_w, peak_h, wall_t, col_canvas_out, col_canvas_in)
 
-	# Faixas de reforço na base lateral e cumeeira cáqui
-	_box(st, Vector3(-half_w, 0.08, 0.0), Vector3(0.05, 0.11, half_l * 2.02), col_canvas_trim)
-	_box(st, Vector3(half_w, 0.08, 0.0), Vector3(0.05, 0.11, half_l * 2.02), col_canvas_trim)
+	# Faixas de reforço acima da lona de piso (sem sobrepor lateral do piso) e cumeeira cáqui
+	_box(st, Vector3(-half_w, 0.108, 0.0), Vector3(0.05, 0.096, half_l * 2.02), col_canvas_trim)
+	_box(st, Vector3(half_w, 0.108, 0.0), Vector3(0.05, 0.096, half_l * 2.02), col_canvas_trim)
 	_box(st, Vector3(0.0, peak_h - 0.01, 0.0), Vector3(0.11, 0.06, half_l * 2.04), col_ridge_strip)
 
-	# 3) Parede traseira fechada (+Z) com dupla face (externa e interna)
-	_back_gable(st, half_l - wall_t * 0.5, half_w, peak_h, wall_t, col_canvas_out.darkened(0.05), col_canvas_in)
+	# 3) Parede traseira fechada (+Z) recuada 1.5 cm sob o beiral (evita z-fighting com borda das paredes inclinadas)
+	_back_gable(st, half_l - wall_t * 0.5 - 0.015, half_w, peak_h, wall_t, col_canvas_out.darkened(0.05), col_canvas_in)
 
-	# 4) Hastes finas de alumínio (A-frame frontal em V invertido deixando a vista 100% livre + haste traseira + cumeeira)
-	_strut(st, Vector3(-half_w + 0.04, 0.0, -half_l - 0.02), Vector3(0.0, peak_h + 0.02, -half_l - 0.02), 0.017, col_pole)
-	_strut(st, Vector3(half_w - 0.04, 0.0, -half_l - 0.02), Vector3(0.0, peak_h + 0.02, -half_l - 0.02), 0.017, col_pole)
-	_strut(st, Vector3(0.0, 0.0, half_l + 0.03), Vector3(0.0, peak_h + 0.02, half_l + 0.03), 0.018, col_pole)
-	_strut(st, Vector3(0.0, peak_h + 0.01, -half_l - 0.08), Vector3(0.0, peak_h + 0.01, half_l + 0.08), 0.016, col_pole)
+	# 4) Hastes finas de alumínio com raios distintos na junção do topo (evita coplanaridade no pico)
+	_strut(st, Vector3(-half_w + 0.04, 0.0, -half_l - 0.02), Vector3(0.0, peak_h + 0.01, -half_l - 0.02), 0.018, col_pole)
+	_strut(st, Vector3(half_w - 0.04, 0.0, -half_l - 0.02), Vector3(0.0, peak_h + 0.01, -half_l - 0.02), 0.015, col_pole)
+	_strut(st, Vector3(0.0, 0.0, half_l + 0.03), Vector3(0.0, peak_h + 0.01, half_l + 0.03), 0.017, col_pole)
+	_strut(st, Vector3(0.0, peak_h + 0.01, -half_l - 0.08), Vector3(0.0, peak_h + 0.01, half_l + 0.08), 0.022, col_pole)
 
 	# 5) Abas da porta triangular amarradas para os lados na entrada frontal (-Z)
 	_box(st, Vector3(-0.64, 0.34, -half_l - 0.02), Vector3(0.16, 0.56, 0.10), col_flap)
@@ -183,16 +183,29 @@ static func get_igloo_tent_mesh() -> ArrayMesh:
 		var pf := Vector3(cos(ang) * 0.90, 0.14 + sin(ang) * 1.18, -1.44)
 		visor_pts_back.append(pb)
 		visor_pts_front.append(pf)
+	# Aba frontal (visor) com espessura real de 2.4 cm (evita faces frente/verso coladas em 0 mm)
+	var visor_thick := Vector3(0.0, -0.024, 0.0)
 	for k: int in (visor_pts_back.size() - 1):
-		_quad(st, visor_pts_front[k], visor_pts_back[k], visor_pts_back[k + 1], visor_pts_front[k + 1], col_fly)
-		_quad(st, visor_pts_front[k + 1], visor_pts_back[k + 1], visor_pts_back[k], visor_pts_front[k], col_fly_trim)
+		var fb0: Vector3 = visor_pts_front[k]
+		var bb0: Vector3 = visor_pts_back[k]
+		var bb1: Vector3 = visor_pts_back[k + 1]
+		var fb1: Vector3 = visor_pts_front[k + 1]
+		var fb0_in: Vector3 = fb0 + visor_thick
+		var bb0_in: Vector3 = bb0 + visor_thick
+		var bb1_in: Vector3 = bb1 + visor_thick
+		var fb1_in: Vector3 = fb1 + visor_thick
+		_quad(st, fb0, bb0, bb1, fb1, col_fly)
+		_quad(st, fb1_in, bb1_in, bb0_in, fb0_in, col_fly_trim)
+		_quad(st, fb0_in, fb0, fb1, fb1_in, col_fly_trim)
 
+	# Arcos cruzados com leve folga vertical no topo (+1.4 cm no 2º arco) sem faces coplanares no ápice
 	for diag: float in [-1.0, 1.0]:
+		var arch_lift: float = 0.014 if diag > 0.0 else 0.0
 		var prev_p := Vector3.ZERO
 		for k: int in 9:
 			var t: float = float(k) / 8.0
 			var ang: float = PI - t * PI
-			var cur := Vector3(cos(ang) * 1.18, 0.04 + sin(ang) * 1.52, diag * cos(ang) * 1.04)
+			var cur := Vector3(cos(ang) * 1.18, 0.04 + sin(ang) * (1.52 + arch_lift), diag * cos(ang) * 1.04)
 			if k > 0:
 				_strut(st, prev_p, cur, 0.028, col_pole)
 			prev_p = cur
@@ -251,11 +264,12 @@ static func get_camp_stove_mesh() -> ArrayMesh:
 	_box(st, Vector3(0.0, 0.16, 0.0), Vector3(0.12, 0.10, 0.56), wood.darkened(0.06))
 	_box(st, Vector3(0.0, 0.20, 0.0), Vector3(0.22, 0.14, 0.22), ember)
 
-	_box(st, Vector3(-0.24, 0.24, 0.0), Vector3(0.05, 0.44, 0.05), iron)
-	_box(st, Vector3(0.24, 0.24, 0.0), Vector3(0.05, 0.44, 0.05), iron)
+	# Pés entram na face inferior da grelha (topo em 0.43 vs topo da grelha em 0.46) sem face coplanar
+	_box(st, Vector3(-0.23, 0.215, 0.0), Vector3(0.05, 0.43, 0.05), iron)
+	_box(st, Vector3(0.23, 0.215, 0.0), Vector3(0.05, 0.43, 0.05), iron)
 	_box(st, Vector3(0.0, 0.44, 0.0), Vector3(0.54, 0.04, 0.34), iron)
-	_box(st, Vector3(0.0, 0.53, 0.0), Vector3(0.32, 0.14, 0.32), iron.lightened(0.08))
-	_box(st, Vector3(0.0, 0.55, -0.25), Vector3(0.06, 0.04, 0.22), wood)
+	_box(st, Vector3(0.0, 0.522, 0.0), Vector3(0.32, 0.14, 0.32), iron.lightened(0.08))
+	_box(st, Vector3(0.0, 0.545, -0.25), Vector3(0.06, 0.04, 0.22), wood)
 
 	st.generate_normals()
 	var mesh: ArrayMesh = st.commit()

@@ -110,19 +110,58 @@ func _test_isolated_game_settings() -> void:
 	var cfg_path: String = temp_user_path("test_settings", "cfg")
 	var prev_duration: float = GameSettings.day_duration_seconds
 	var prev_master: float = GameSettings.master_volume
+	var prev_fps: int = GameSettings.max_fps
+	var prev_scale: float = GameSettings.render_scale
+	var prev_msaa: int = GameSettings.msaa_level
+	var prev_shadow: int = GameSettings.shadow_quality
+	var prev_fov: float = GameSettings.fov
+	var prev_bob: bool = GameSettings.head_bob_enabled
 
 	GameSettings.day_duration_seconds = 2400.0
 	GameSettings.master_volume = 0.65
+	GameSettings.set_fps_limit(60)
+	check(Engine.max_fps == 60, "Limitador de FPS aplica Engine.max_fps = 60")
+	GameSettings.set_fps_limit(120)
+	check(Engine.max_fps == 120, "Limitador de FPS aplica Engine.max_fps = 120")
+	GameSettings.set_fps_limit(30)
+	check(Engine.max_fps == 30, "Limitador de FPS aplica Engine.max_fps = 30")
+	GameSettings.set_fps_limit(999)
+	check(GameSettings.max_fps == 0 and Engine.max_fps == 0, "FPS inválido sanitiza para ilimitado (0)")
+	GameSettings.set_fps_limit(60)
+
+	GameSettings.render_scale = 0.85
+	GameSettings.msaa_level = 2
+	GameSettings.shadow_quality = 2
+	GameSettings.fov = 78.0
+	GameSettings.head_bob_enabled = false
 	var save_err: Error = GameSettings.save_settings(cfg_path)
 	check(save_err == OK, "save_settings em arquivo isolado deve retornar OK")
 
 	GameSettings.day_duration_seconds = 1200.0
 	GameSettings.master_volume = 0.10
+	GameSettings.max_fps = 0
+	GameSettings.render_scale = 1.0
+	GameSettings.msaa_level = 0
+	GameSettings.shadow_quality = 0
+	GameSettings.fov = 68.0
+	GameSettings.head_bob_enabled = true
 	var load_err: Error = GameSettings.load_settings(cfg_path)
 	check(load_err == OK, "load_settings em arquivo isolado deve retornar OK")
 	check_near(GameSettings.day_duration_seconds, 2400.0, 0.01, "day_duration_seconds deve persistir")
 	check_near(GameSettings.master_volume, 0.65, 0.01, "master_volume deve persistir")
+	check(GameSettings.max_fps == 60 and Engine.max_fps == 60, "max_fps (60) deve persistir e ser aplicado")
+	check_near(GameSettings.render_scale, 0.85, 0.01, "render_scale deve persistir")
+	check(GameSettings.msaa_level == 2, "msaa_level deve persistir")
+	check(GameSettings.shadow_quality == 2, "shadow_quality deve persistir")
+	check_near(GameSettings.fov, 78.0, 0.01, "fov deve persistir")
+	check(not GameSettings.head_bob_enabled, "head_bob_enabled deve persistir")
 
 	GameSettings.day_duration_seconds = prev_duration
 	GameSettings.master_volume = prev_master
+	GameSettings.max_fps = prev_fps
+	GameSettings.render_scale = prev_scale
+	GameSettings.msaa_level = prev_msaa
+	GameSettings.shadow_quality = prev_shadow
+	GameSettings.fov = prev_fov
+	GameSettings.head_bob_enabled = prev_bob
 	GameSettings.apply_all()

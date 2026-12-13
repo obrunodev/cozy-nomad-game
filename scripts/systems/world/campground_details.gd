@@ -41,9 +41,9 @@ func _build_perimeter_fence(terrain: TerrainGenerator) -> void:
 	_append_fence_line(xforms, terrain, Vector2(min_x, min_z), Vector2(max_x, min_z), seg_len)
 	_append_fence_line(xforms, terrain, Vector2(min_x, max_z), Vector2(gate_l, max_z), seg_len)
 	_append_fence_line(xforms, terrain, Vector2(gate_r, max_z), Vector2(max_x, max_z), seg_len)
-	# Lado Oeste (x = min_x) e Lado Leste (x = max_x)
-	_append_fence_line(xforms, terrain, Vector2(min_x, min_z), Vector2(min_x, max_z), seg_len)
-	_append_fence_line(xforms, terrain, Vector2(max_x, min_z), Vector2(max_x, max_z), seg_len)
+	# Lado Oeste (x = min_x) e Lado Leste (x = max_x), recuados 22 cm nos cantos para evitar mourão duplicado
+	_append_fence_line(xforms, terrain, Vector2(min_x, min_z + 0.22), Vector2(min_x, max_z - 0.22), seg_len)
+	_append_fence_line(xforms, terrain, Vector2(max_x, min_z + 0.22), Vector2(max_x, max_z - 0.22), seg_len)
 
 	# Colliders contínuos sólidos acompanhando os 4 lados (altura generosa para bloquear escalada)
 	var mid_x: float = (min_x + max_x) * 0.5
@@ -136,16 +136,16 @@ func _build_camp_lots(terrain: TerrainGenerator, layout: ValleyLayout) -> void:
 			var deck_size := Vector3(5.6, DECK_HEIGHT + 0.36, 5.0)
 			var deck_center := Vector3(0.0, DECK_HEIGHT - deck_size.y * 0.5, 0.0)
 			_add_visual_box(lot_node, deck_center, deck_size, mat_deck)
-			# Frisos sutis de tábuas de madeira sobre o deck para leitura artesanal nítida
+			# Frisos sutis de tábuas de madeira embutidos no deck (+8 mm acima do topo, zero cintilação)
 			var mat_seam: StandardMaterial3D = WorldMaterials.get_solid_material(&"lot_seam", Color(0.32, 0.22, 0.14), 0.94)
 			for p_i: int in 9:
 				var pz: float = lerpf(-2.15, 2.15, float(p_i) / 8.0)
-				_add_visual_box(lot_node, Vector3(0.0, DECK_HEIGHT + 0.002, pz), Vector3(5.52, 0.006, 0.045), mat_seam)
-			# Moldura lateral escura de acabamento
-			_add_visual_box(lot_node, Vector3(0.0, DECK_HEIGHT - 0.07, -2.52), Vector3(5.72, 0.14, 0.10), mat_beam)
-			_add_visual_box(lot_node, Vector3(0.0, DECK_HEIGHT - 0.07, 2.52), Vector3(5.72, 0.14, 0.10), mat_beam)
-			_add_visual_box(lot_node, Vector3(-2.82, DECK_HEIGHT - 0.07, 0.0), Vector3(0.10, 0.14, 5.12), mat_beam)
-			_add_visual_box(lot_node, Vector3(2.82, DECK_HEIGHT - 0.07, 0.0), Vector3(0.10, 0.14, 5.12), mat_beam)
+				_add_visual_box(lot_node, Vector3(0.0, DECK_HEIGHT - 0.001, pz), Vector3(5.52, 0.018, 0.045), mat_seam)
+			# Moldura lateral escura fora do perímetro e 1.2 cm abaixo do topo (zero coplanaridade nas bordas e cantos)
+			_add_visual_box(lot_node, Vector3(0.0, DECK_HEIGHT - 0.082, -2.55), Vector3(5.80, 0.14, 0.10), mat_beam)
+			_add_visual_box(lot_node, Vector3(0.0, DECK_HEIGHT - 0.082, 2.55), Vector3(5.80, 0.14, 0.10), mat_beam)
+			_add_visual_box(lot_node, Vector3(-2.85, DECK_HEIGHT - 0.082, 0.0), Vector3(0.10, 0.14, 5.00), mat_beam)
+			_add_visual_box(lot_node, Vector3(2.85, DECK_HEIGHT - 0.082, 0.0), Vector3(0.10, 0.14, 5.00), mat_beam)
 			# Collider na camada TERRAIN para jogador, bike, barraca e fogareiro apoiarem no topo
 			var col := CollisionShape3D.new()
 			var shape := BoxShape3D.new()
@@ -154,9 +154,9 @@ func _build_camp_lots(terrain: TerrainGenerator, layout: ValleyLayout) -> void:
 			col.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(lpos.x, ly, lpos.y) + Basis(Vector3.UP, yaw) * deck_center)
 			deck_body.add_child(col)
 		elif style == &"gravel":
-			# Piquete de brita emoldurado por 3 toras baixas (frente aberta para a trilha)
+			# Piquete de brita emoldurado por 3 toras baixas encaixadas sem sobrepor cantos
 			var log_specs: Array[Array] = [
-				[Vector3(0.0, 0.09, 2.9), Vector3(5.8, 0.22, 0.22)],
+				[Vector3(0.0, 0.09, 2.9), Vector3(5.58, 0.22, 0.22)],
 				[Vector3(-2.9, 0.09, 0.0), Vector3(0.22, 0.22, 5.8)],
 				[Vector3(2.9, 0.09, 0.0), Vector3(0.22, 0.22, 5.8)],
 			]
@@ -215,7 +215,7 @@ func _add_lot_bollard(
 	_add_visual_box(p, Vector3(0.0, 0.56, 0.0), Vector3(0.18, 1.12, 0.18), mat_wood)
 	_add_visual_box(p, Vector3(0.0, 0.86, -0.09), Vector3(0.62, 0.24, 0.06), mat_wood)
 	_add_visual_box(p, Vector3(0.0, 1.18, 0.0), Vector3(0.24, 0.16, 0.24), mat_bulb)
-	_add_visual_box(p, Vector3(0.0, 1.30, 0.0), Vector3(0.32, 0.06, 0.32), mat_wood)
+	_add_visual_box(p, Vector3(0.0, 1.285, 0.0), Vector3(0.32, 0.06, 0.32), mat_wood)
 
 	var lbl := Label3D.new()
 	lbl.text = label_text
@@ -273,10 +273,10 @@ func _build_overlook_deck(terrain: TerrainGenerator) -> void:
 
 	# Plataforma elevada com base descendo na encosta
 	_add_solid_part(deck_root, deck_body, Vector3(0.0, -0.32, 0.0), Vector3(6.8, 0.96, 4.8), mat_deck)
-	# Guarda-corpo frontal (-Z) e laterais
-	_add_solid_part(deck_root, rail_body, Vector3(0.0, 0.64, -2.30), Vector3(6.8, 0.96, 0.18), mat_post)
-	_add_solid_part(deck_root, rail_body, Vector3(-3.30, 0.64, 0.0), Vector3(0.18, 0.96, 4.8), mat_post)
-	_add_solid_part(deck_root, rail_body, Vector3(3.30, 0.64, 0.0), Vector3(0.18, 0.96, 4.8), mat_post)
+	# Guarda-corpo frontal (-Z) e laterais encaixados com recuo de 1-2 cm nas bordas (zero coplanaridade)
+	_add_solid_part(deck_root, rail_body, Vector3(0.0, 0.63, -2.30), Vector3(6.76, 0.98, 0.18), mat_post)
+	_add_solid_part(deck_root, rail_body, Vector3(-3.29, 0.63, 0.085), Vector3(0.18, 0.98, 4.59), mat_post)
+	_add_solid_part(deck_root, rail_body, Vector3(3.29, 0.63, 0.085), Vector3(0.18, 0.98, 4.59), mat_post)
 	# Banco de contemplação voltado para a vista
 	_add_solid_part(deck_root, rail_body, Vector3(0.0, 0.42, 0.8), Vector3(2.6, 0.46, 0.65), mat_deck)
 
@@ -382,7 +382,7 @@ func _build_directional_signs_and_lamps(terrain: TerrainGenerator) -> void:
 		add_child(lamp)
 		_add_visual_box(lamp, Vector3(0.0, 1.25, 0.0), Vector3(0.14, 2.50, 0.14), mat_wood)
 		_add_visual_box(lamp, Vector3(0.0, 2.58, 0.0), Vector3(0.28, 0.24, 0.28), mat_bulb)
-		_add_visual_box(lamp, Vector3(0.0, 2.74, 0.0), Vector3(0.40, 0.08, 0.40), mat_wood)
+		_add_visual_box(lamp, Vector3(0.0, 2.73, 0.0), Vector3(0.40, 0.08, 0.40), mat_wood)
 		var light := OmniLight3D.new()
 		light.position = Vector3(0.0, 2.48, 0.0)
 		light.light_color = Color(1.0, 0.80, 0.50)

@@ -21,6 +21,10 @@ static func ensure_registered() -> void:
 	_bind_keys(&"toggle_camera", [KEY_V])
 	_bind_keys(&"toggle_phone", [KEY_TAB])
 	_bind_keys(&"camp_menu", [KEY_B])
+	_bind_keys(&"bike_bell", [KEY_H])
+	_bind_keys(&"toggle_headlight", [KEY_L, KEY_F])
+	_bind_keys(&"rotate_left", [KEY_Q])
+	_bind_keys(&"rotate_right", [KEY_R])
 	_bind_keys(&"cancel", [KEY_ESCAPE])
 
 

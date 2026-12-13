@@ -51,19 +51,19 @@ func _build_entrance_gate(pos: Vector3, yaw: float) -> void:
 	var mat_white: StandardMaterial3D = WorldMaterials.get_solid_material(&"c_gate_white", Color(0.94, 0.92, 0.86), 0.65)
 	var mat_win: StandardMaterial3D = _make_warm_window_mat()
 
-	# Pórtico rústico de entrada com bases de pedra
+	# Pórtico rústico de entrada com bases de pedra embutidas no solo
 	for sx: float in [-4.8, 4.8]:
-		_add_solid_box(st, body, Vector3(sx, 0.55, 0.0), Vector3(0.95, 1.10, 0.95), mat_stone)
+		_add_solid_box(st, body, Vector3(sx, 0.51, 0.0), Vector3(0.95, 1.18, 0.95), mat_stone)
 		_add_solid_box(st, body, Vector3(sx, 2.45, 0.0), Vector3(0.34, 4.10, 0.34), mat_log)
 	_add_solid_box(st, body, Vector3(0.0, 4.35, 0.0), Vector3(10.6, 0.36, 0.44), mat_log)
 	_add_solid_box(st, body, Vector3(0.0, 4.78, 0.0), Vector3(11.0, 0.26, 1.05), mat_roof)
 	_add_visual_box(st, Vector3(0.0, 3.78, 0.0), Vector3(7.2, 0.82, 0.14), mat_wood)
 	_add_sign_label(st, "Camping Recanto do Pinhal", Vector3(0.0, 3.78, -0.14), 0.0062)
 
-	# Guarita da portaria à esquerda (-X)
-	_add_solid_box(st, body, Vector3(-6.4, 1.35, -0.6), Vector3(2.4, 2.70, 2.6), mat_wood)
-	_add_solid_box(st, body, Vector3(-6.4, 2.95, -0.6), Vector3(3.0, 0.48, 3.2), mat_roof)
-	_add_visual_box(st, Vector3(-5.18, 1.65, -0.6), Vector3(0.08, 0.95, 1.25), mat_win)
+	# Guarita da portaria à esquerda (-X) com folga limpa em relação à base de pedra
+	_add_solid_box(st, body, Vector3(-6.54, 1.35, -0.6), Vector3(2.4, 2.70, 2.6), mat_wood)
+	_add_solid_box(st, body, Vector3(-6.54, 2.95, -0.6), Vector3(3.0, 0.48, 3.2), mat_roof)
+	_add_visual_box(st, Vector3(-5.32, 1.65, -0.6), Vector3(0.08, 0.95, 1.25), mat_win)
 
 	# Cancela listrada fechando o acesso de veículos
 	_add_solid_box(st, body, Vector3(-3.8, 0.55, -0.5), Vector3(0.36, 1.10, 0.36), mat_stone)
@@ -90,26 +90,26 @@ func _build_reception_cantina(pos: Vector3, yaw: float) -> void:
 	var mat_awning: StandardMaterial3D = WorldMaterials.get_solid_material(&"c_awning", Color(0.24, 0.48, 0.32), 0.86)
 	var mat_win: StandardMaterial3D = _make_warm_window_mat()
 
-	# Cabana de madeira e base de pedra + varanda coberta com balcão da cantina
-	_add_solid_box(st, body, Vector3(0.0, 0.38, 0.0), Vector3(8.6, 0.76, 5.4), mat_stone)
+	# Cabana de madeira e base de pedra embutida no solo + varanda sem sobrepor base
+	_add_solid_box(st, body, Vector3(0.0, 0.34, 0.0), Vector3(8.6, 0.84, 5.4), mat_stone)
 	_add_solid_box(st, body, Vector3(0.0, 2.15, 0.0), Vector3(8.2, 2.85, 5.0), mat_wall)
 	# Telhado duas águas escalonado (silhueta aconchegante de chalé)
 	_add_solid_box(st, body, Vector3(0.0, 3.82, 0.0), Vector3(9.2, 0.52, 6.0), mat_roof)
 	_add_solid_box(st, body, Vector3(0.0, 4.30, 0.0), Vector3(8.6, 0.48, 4.1), mat_roof_mid)
 	_add_solid_box(st, body, Vector3(0.0, 4.72, 0.0), Vector3(8.0, 0.38, 2.0), mat_roof_top)
 	# Varanda de madeira + cobertura + pilares + balcão externo
-	_add_solid_box(st, body, Vector3(0.0, 0.12, -3.55), Vector3(8.4, 0.24, 2.3), mat_log)
+	_add_solid_box(st, body, Vector3(0.0, 0.12, -3.70), Vector3(8.4, 0.24, 2.0), mat_log)
 	_add_solid_box(st, body, Vector3(0.0, 2.75, -3.45), Vector3(8.4, 0.20, 2.2), mat_awning)
 	for px: float in [-3.8, 0.0, 3.8]:
 		_add_solid_box(st, body, Vector3(px, 1.44, -4.45), Vector3(0.22, 2.60, 0.22), mat_log)
 	_add_solid_box(st, body, Vector3(0.0, 0.62, -3.25), Vector3(4.8, 1.05, 0.68), mat_log)
-	# Janelas quentes e caixotes de mantimentos
-	_add_visual_box(st, Vector3(0.0, 1.92, -2.54), Vector3(4.4, 1.15, 0.08), mat_win)
+	# Janelas quentes e caixotes de mantimentos (embutidas 2 cm na parede)
+	_add_visual_box(st, Vector3(0.0, 1.92, -2.52), Vector3(4.4, 1.15, 0.08), mat_win)
 	_add_visual_box(st, Vector3(-2.7, 0.56, -3.4), Vector3(0.75, 0.65, 0.65), mat_crate_a)
 	_add_visual_box(st, Vector3(2.9, 0.56, -3.4), Vector3(0.75, 0.65, 0.65), mat_crate_b)
 	# Placa frontal
-	_add_visual_box(st, Vector3(0.0, 3.30, -2.58), Vector3(5.0, 0.72, 0.12), mat_log)
-	_add_sign_label(st, "Recepção & Cantina", Vector3(0.0, 3.31, -2.72), 0.0060)
+	_add_visual_box(st, Vector3(0.0, 3.30, -2.54), Vector3(5.0, 0.72, 0.12), mat_log)
+	_add_sign_label(st, "Recepção & Cantina", Vector3(0.0, 3.31, -2.68), 0.0060)
 	_add_warm_light(st, Vector3(0.0, 2.55, -3.7), 2.2, 13.5)
 
 
@@ -134,8 +134,8 @@ func _build_wifi_pergola(pos: Vector3, yaw: float) -> void:
 	_add_visual_box(st, Vector3(0.0, 2.66, 0.0), Vector3(4.0, 0.16, 2.8), mat_wood)
 	_add_solid_box(st, body, Vector3(0.0, 0.45, 0.35), Vector3(2.8, 0.16, 0.68), mat_wood)
 	_add_solid_box(st, body, Vector3(0.0, 0.86, 0.64), Vector3(2.8, 0.58, 0.12), mat_wood)
-	_add_solid_box(st, body, Vector3(1.85, 2.0, 1.15), Vector3(0.12, 4.0, 0.12), mat_metal)
-	_add_visual_box(st, Vector3(1.85, 4.08, 1.15), Vector3(0.30, 0.30, 0.30), mat_beacon)
+	_add_solid_box(st, body, Vector3(1.90, 2.0, 1.15), Vector3(0.12, 4.0, 0.12), mat_metal)
+	_add_visual_box(st, Vector3(1.90, 4.08, 1.15), Vector3(0.30, 0.30, 0.30), mat_beacon)
 	_add_sign_label(st, "Varanda Wi-Fi", Vector3(0.0, 2.38, -1.46), 0.0048)
 	_add_warm_light(st, Vector3(0.0, 2.45, 0.0), 1.5, 10.5)
 
@@ -155,7 +155,7 @@ func _build_job_board(pos: Vector3, yaw: float) -> void:
 	_add_solid_box(st, body, Vector3(0.0, 1.55, 0.0), Vector3(2.6, 1.35, 0.18), mat_cork)
 	_add_solid_box(st, body, Vector3(0.0, 2.58, 0.0), Vector3(3.1, 0.22, 0.85), mat_wood)
 	for px: float in [-0.75, 0.0, 0.72]:
-		_add_visual_box(st, Vector3(px, 1.52, -0.12), Vector3(0.46, 0.54, 0.03), mat_paper)
+		_add_visual_box(st, Vector3(px, 1.52, -0.100), Vector3(0.46, 0.54, 0.03), mat_paper)
 	_add_sign_label(st, "Mural do Camping", Vector3(0.0, 2.34, -0.22), 0.0050)
 	_add_warm_light(st, Vector3(0.0, 2.35, -0.8), 1.3, 8.5)
 
@@ -196,13 +196,13 @@ func _build_bathhouse(pos: Vector3, yaw: float) -> void:
 	var mat_sink: StandardMaterial3D = WorldMaterials.get_solid_material(&"c_sink", Color(0.76, 0.78, 0.80), 0.45, 0.35)
 	var mat_win: StandardMaterial3D = _make_warm_window_mat()
 
-	_add_solid_box(st, body, Vector3(0.0, 0.60, 0.0), Vector3(7.0, 1.20, 4.4), mat_stone)
+	_add_solid_box(st, body, Vector3(0.0, 0.56, 0.0), Vector3(7.0, 1.28, 4.4), mat_stone)
 	_add_solid_box(st, body, Vector3(0.0, 2.10, 0.0), Vector3(6.8, 1.85, 4.2), mat_wood)
-	_add_solid_box(st, body, Vector3(0.0, 3.25, 0.0), Vector3(7.6, 0.45, 5.2), mat_roof)
-	_add_solid_box(st, body, Vector3(0.0, 3.66, 0.0), Vector3(7.1, 0.40, 3.2), mat_roof_top)
-	# Janelinhas altas iluminadas + bancada externa com pias coletivas de inox
-	_add_visual_box(st, Vector3(-1.8, 2.48, -2.14), Vector3(1.5, 0.45, 0.08), mat_win)
-	_add_visual_box(st, Vector3(1.8, 2.48, -2.14), Vector3(1.5, 0.45, 0.08), mat_win)
+	_add_solid_box(st, body, Vector3(0.0, 3.23, 0.0), Vector3(7.6, 0.45, 5.2), mat_roof)
+	_add_solid_box(st, body, Vector3(0.0, 3.64, 0.0), Vector3(7.1, 0.40, 3.2), mat_roof_top)
+	# Janelinhas altas iluminadas (embutidas 2 cm na parede) + bancada externa com pias coletivas de inox
+	_add_visual_box(st, Vector3(-1.8, 2.48, -2.12), Vector3(1.5, 0.45, 0.08), mat_win)
+	_add_visual_box(st, Vector3(1.8, 2.48, -2.12), Vector3(1.5, 0.45, 0.08), mat_win)
 	_add_solid_box(st, body, Vector3(0.0, 0.46, -2.65), Vector3(3.4, 0.92, 0.78), mat_stone)
 	_add_visual_box(st, Vector3(0.0, 0.94, -2.65), Vector3(3.5, 0.08, 0.82), mat_sink)
 	_add_sign_label(st, "Banheiros & Pias", Vector3(0.0, 3.05, -2.66), 0.0052)
@@ -253,10 +253,10 @@ func _build_communal_firepit_and_string_lights(pos: Vector3) -> void:
 	mat_ember.emission_energy_multiplier = 2.2
 	var mat_bulb: StandardMaterial3D = _make_warm_window_mat()
 
-	# Anel de pedras da fogueira comunitária + lenha + brasa quente
+	# Anel de pedras da fogueira comunitária (sem faces se tocando em X) + lenha + brasa quente
 	for i: int in 10:
 		var ang: float = float(i) * (TAU / 10.0)
-		_add_visual_box(hub, Vector3(cos(ang) * 0.92, 0.18, sin(ang) * 0.92), Vector3(0.46, 0.36, 0.42), mat_stone)
+		_add_visual_box(hub, Vector3(cos(ang) * 0.92, 0.18, sin(ang) * 0.92), Vector3(0.42, 0.36, 0.40), mat_stone)
 	_add_visual_box(hub, Vector3(0.0, 0.18, 0.0), Vector3(1.10, 0.16, 0.22), mat_log)
 	_add_visual_box(hub, Vector3(0.0, 0.26, 0.0), Vector3(0.22, 0.16, 1.10), mat_log)
 	_add_visual_box(hub, Vector3(0.0, 0.24, 0.0), Vector3(0.58, 0.22, 0.58), mat_ember)
@@ -283,18 +283,20 @@ func _build_communal_firepit_and_string_lights(pos: Vector3) -> void:
 	for p: Vector3 in posts:
 		_add_solid_box(hub, body, p + Vector3(0.0, 1.85, 0.0), Vector3(0.20, 3.70, 0.20), mat_log)
 
-	# Varais com cabo fino escuro + lâmpadas emissivas quentes formando um teto iluminado!
+	# Varais com cabo fino escuro + lâmpadas emissivas quentes formando um teto iluminado (sem lâmpada duplicada no centro)
 	var mat_wire: StandardMaterial3D = WorldMaterials.get_solid_material(&"c_wire", Color(0.14, 0.13, 0.12), 0.90)
 	var pairs: Array[Array] = [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]]
-	for pr: Array in pairs:
+	for pr_idx: int in pairs.size():
+		var pr: Array = pairs[pr_idx]
 		var pa: Vector3 = posts[int(pr[0])] + Vector3(0.0, 3.55, 0.0)
 		var pb: Vector3 = posts[int(pr[1])] + Vector3(0.0, 3.55, 0.0)
+		var sag: float = 0.59 if pr_idx == 5 else 0.55
 		var segs: int = 6
 		var prev_pt: Vector3 = pa
 		for b_idx: int in range(1, segs + 1):
 			var t: float = float(b_idx) / float(segs)
 			var bp: Vector3 = pa.lerp(pb, t)
-			bp.y -= sin(t * PI) * 0.55
+			bp.y -= sin(t * PI) * sag
 			# Segmento de cabo entre pontos da catenária
 			var seg_mid: Vector3 = (prev_pt + bp) * 0.5
 			var seg_len: float = prev_pt.distance_to(bp)
@@ -305,7 +307,8 @@ func _build_communal_firepit_and_string_lights(pos: Vector3) -> void:
 			wire_mi.material_override = mat_wire
 			wire_mi.look_at_from_position(seg_mid, bp, Vector3.UP)
 			hub.add_child(wire_mi)
-			if b_idx < segs:
+			var is_dup_center_bulb: bool = (pr_idx == 5 and b_idx == 3)
+			if b_idx < segs and not is_dup_center_bulb:
 				_add_visual_box(hub, bp + Vector3(0.0, -0.09, 0.0), Vector3(0.14, 0.14, 0.14), mat_bulb)
 			prev_pt = bp
 

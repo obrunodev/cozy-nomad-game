@@ -21,6 +21,7 @@ var current_shelter: Node3D = null
 var listening_in_shelter: bool = false
 
 var placing_kind: StringName = &""
+var placement_yaw_offset: float = 0.0
 var last_validation: PlacementValidator.ValidationResult = null
 var _ghost_mesh: MeshInstance3D = null
 var _ghost_mat_ok: StandardMaterial3D = null
@@ -76,6 +77,7 @@ func start_placing(kind: StringName) -> bool:
 		return false
 
 	placing_kind = kind
+	placement_yaw_offset = 0.0
 	_ensure_ghost(kind)
 	_update_ghost_in_front_of_player()
 	return true
@@ -83,8 +85,17 @@ func start_placing(kind: StringName) -> bool:
 
 func cancel_placing() -> void:
 	placing_kind = &""
+	placement_yaw_offset = 0.0
 	if _ghost_mesh != null:
 		_ghost_mesh.visible = false
+
+
+## Gira a orientação da prévia (barraca ou fogareiro) antes de confirmar a montagem.
+func rotate_placement(delta_rad: float) -> void:
+	if placing_kind.is_empty():
+		return
+	placement_yaw_offset = wrapf(placement_yaw_offset + delta_rad, -PI, PI)
+	_update_ghost_in_front_of_player()
 
 
 ## Atualiza o ghost diretamente em uma posição/rotação específica (usado em preview e testes).
@@ -287,14 +298,14 @@ func exit_shelter() -> void:
 func _update_ghost_in_front_of_player() -> void:
 	if player == null or world == null:
 		return
-	var fwd: Vector3 = -player.global_transform.basis.z
+	var fwd: Vector3 = player.get_aim_forward()
 	fwd.y = 0.0
 	if fwd.length_squared() < 0.001:
 		fwd = Vector3.FORWARD
 	fwd = fwd.normalized()
 	var dist: float = 3.6 if placing_kind == &"tent" else 2.5
 	var target_pos: Vector3 = player.global_position + fwd * dist
-	var yaw: float = player.global_rotation.y + PI # abertura da barraca voltada para o jogador
+	var yaw: float = wrapf(player.get_aim_yaw() + PI + placement_yaw_offset, -PI, PI)
 	update_ghost_at(Vector2(target_pos.x, target_pos.z), yaw)
 
 

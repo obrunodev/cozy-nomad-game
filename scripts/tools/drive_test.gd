@@ -21,8 +21,9 @@ func run() -> void:
 	_session.player.activate_camera()
 
 	await _test_on_foot_and_hybrid_camera()
+	await _test_step_up_deck_foot_and_bike()
 	await _test_bicycle_mount_bridge_curve_and_climb()
-	await _test_hud_1080p_snapshot()
+	await _test_pause_menu_and_hud_1080p_snapshot()
 	await _test_end_to_end_purchase_old_car_and_drive()
 	await _test_full_session_save_and_reload()
 
@@ -79,22 +80,163 @@ func _test_on_foot_and_hybrid_camera() -> void:
 	await take_shot("drive_01_foot_fp_720p")
 
 	player.toggle_view_mode()
-	await wait_frames(2)
+	await wait_physics_frames(30)
 	check(player.is_third_person, "Alternância 1ª -> 3ª pessoa a pé ativa is_third_person")
-	check(player.camera_spring.spring_length > 2.0, "SpringArm3D recua em 3ª pessoa")
+	check(player.camera_spring.spring_length > 2.0, "SpringArm3D recua suavemente em 3ª pessoa (len=%.2f)" % player.camera_spring.spring_length)
 	check(
 		(player.camera.cull_mask & PhysicsLayers.RENDER_PLAYER_FIRST_PERSON_HIDDEN) != 0,
 		"3ª pessoa exibe personagem, roupa e mochila nas costas"
 	)
+	check(
+		player.avatar_rig != null
+		and player.avatar_rig.torso_pivot != null
+		and player.avatar_rig.head_pivot != null
+		and player.avatar_rig.left_arm_pivot != null
+		and player.avatar_rig.left_leg_pivot != null,
+		"PlayerAvatarRig articulado presente com pivôs de tronco, cabeça, braços e pernas"
+	)
 
+	var gait_before: float = player.avatar_rig.gait_phase
 	player.set_simulated_input(true, Vector2(0.0, 1.0), false, false)
 	await wait_physics_frames(50)
+	var gait_during: float = player.avatar_rig.gait_phase
+	await take_shot("drive_02_foot_tp_720p")
 	player.set_simulated_input(true, Vector2.ZERO, false, false)
 	await wait_physics_frames(4)
 
 	var walked_dist: float = Vector2(player.global_position.x - start_pos.x, player.global_position.z - start_pos.z).length()
 	check(walked_dist >= 2.8, "Caminhada a pé desloca jogador (obtido %.2f m)" % walked_dist)
-	await take_shot("drive_02_foot_tp_720p")
+	check(absf(gait_during - gait_before) > 1.5, "Animação procedural de caminhada avança fase de passo")
+
+	# 3ª pessoa livre: orbitar câmera parado NÃO gira o corpo; andar lateral/reverso gira o personagem para o movimento
+	var facing_before_orbit: float = player.rotation.y
+	player.set_camera_orbit_yaw(deg_to_rad(135.0))
+	await wait_physics_frames(4)
+	check(
+		absf(angle_difference(player.rotation.y, facing_before_orbit)) < 0.03,
+		"Orbitar câmera em 3ª pessoa parado não gira o personagem (diff=%.3f rad)" % absf(angle_difference(player.rotation.y, facing_before_orbit))
+	)
+
+	# Volta câmera para Norte (yaw = 0) e anda para a direita (D) -> corpo deve virar para Leste (-PI/2)
+	player.teleport_to(start_pos, 0.0)
+	await wait_physics_frames(2)
+	player.set_simulated_input(true, Vector2(1.0, 0.0), false, false)
+	await wait_physics_frames(32)
+	var right_facing_err: float = absf(angle_difference(player.rotation.y, -PI * 0.5))
+	check(
+		right_facing_err < 0.22,
+		"Em 3ª pessoa andando para direita o personagem vira para a direção do movimento (erro=%.2f rad)" % right_facing_err
+	)
+
+	# Anda para trás em relação à câmera (S) -> corpo vira suavemente de frente para a câmera (PI)
+	player.set_simulated_input(true, Vector2(0.0, -1.0), false, false)
+	await wait_physics_frames(36)
+	var toward_cam_err: float = absf(angle_difference(player.rotation.y, PI))
+	check(
+		toward_cam_err < 0.22,
+		"Em 3ª pessoa andando em direção à câmera o personagem vira para frente (erro=%.2f rad)" % toward_cam_err
+	)
+	player.set_simulated_input(true, Vector2.ZERO, false, false)
+	await wait_physics_frames(10)
+
+	# Animações aleatórias parado (AvatarIdleFidget): disparo automático, interrupção ao mover e fotos de validação
+	var fidget_sim := AvatarIdleFidget.new()
+	var triggered_auto: bool = false
+	for _ft: int in 140:
+		var fp: AvatarIdleFidget.FidgetPose = fidget_sim.step(0.1, true)
+		if fp.active and fidget_sim.current_kind != AvatarIdleFidget.FidgetKind.NONE:
+			triggered_auto = true
+			break
+	check(triggered_auto, "AvatarIdleFidget dispara animação aleatória automaticamente quando parado")
+	for _fi: int in 25:
+		fidget_sim.step(0.05, false)
+	check(
+		fidget_sim.current_kind == AvatarIdleFidget.FidgetKind.NONE,
+		"Mover interrompe suavemente a animação ociosa ativa"
+	)
+
+	# Fotos em 3/4 frontal das animações parado (se espreguiçar e coçar a cabeça)
+	player.teleport_to(start_pos, 0.0)
+	player.set_view_mode(true, true)
+	player.set_camera_orbit_yaw(deg_to_rad(152.0))
+	player.avatar_rig.idle_fidget.trigger_fidget(AvatarIdleFidget.FidgetKind.STRETCH, 1.85)
+	await wait_physics_frames(4)
+	await take_shot("drive_10_idle_stretch")
+
+	player.avatar_rig.idle_fidget.trigger_fidget(AvatarIdleFidget.FidgetKind.SCRATCH_HEAD, 1.45)
+	await wait_physics_frames(4)
+	await take_shot("drive_11_idle_scratch")
+	player.avatar_rig.idle_fidget.reset()
+	player.set_camera_orbit_yaw(0.0)
+
+
+func _test_step_up_deck_foot_and_bike() -> void:
+	var world: ValleyWorld = _session.world
+	var player: PlayerController = _session.player
+	var bike: BicycleController = _session.bike
+
+	# Lote 01 tem deck de madeira de 0.16 m de altura (5.6 x 5.0 m)
+	var lot1: Dictionary = world.layout.camp_lots[0]
+	var lot_pos: Vector2 = lot1["pos"]
+	var lot_yaw: float = float(lot1["yaw"])
+	var lot_basis := Basis(Vector3.UP, lot_yaw)
+	var lot_ground_y: float = world.height_at(lot_pos.x, lot_pos.y)
+
+	# 1) Step-up a pé: nasce 3.4 m à frente da borda do deck e caminha em direção ao centro
+	var start_off: Vector3 = lot_basis * Vector3(0.0, 0.0, -3.5)
+	var foot_start := Vector3(lot_pos.x + start_off.x, world.height_at(lot_pos.x + start_off.x, lot_pos.y + start_off.z) + 0.06, lot_pos.y + start_off.z)
+	var to_deck := (lot_pos - Vector2(foot_start.x, foot_start.z)).normalized()
+	var face_yaw: float = atan2(-to_deck.x, -to_deck.y)
+
+	player.teleport_to(foot_start, face_yaw)
+	await wait_physics_frames(4)
+	player.set_simulated_input(true, Vector2(0.0, 1.0), false, false)
+	await wait_physics_frames(48)
+	player.set_simulated_input(true, Vector2.ZERO, false, false)
+	await wait_physics_frames(4)
+
+	var foot_dist_center: float = Vector2(player.global_position.x - lot_pos.x, player.global_position.z - lot_pos.y).length()
+	check(
+		foot_dist_center < 2.2 and player.global_position.y >= lot_ground_y + 0.10,
+		"Step-up a pé sobe suavemente o deck de 0.16 m (dist=%.2f m, y=%.2f vs solo=%.2f)" % [
+			foot_dist_center, player.global_position.y, lot_ground_y
+		]
+	)
+
+	# 2) Step-up na bicicleta: nasce fora do deck e pedala até o centro sem travar na borda
+	bike.global_position = Vector3(foot_start.x, foot_start.y, foot_start.z)
+	bike.global_rotation = Vector3(0.0, face_yaw, 0.0)
+	bike.forward_speed = 0.0
+	bike.reset_physics_interpolation()
+	player.teleport_to(bike.global_position + Vector3(-1.2, 0.05, 0.0), face_yaw)
+	await wait_physics_frames(3)
+	player.mount_bike(bike)
+	await wait_physics_frames(2)
+
+	player.set_simulated_input(true, Vector2(0.0, 0.75), false, false)
+	await wait_physics_frames(65)
+	player.set_simulated_input(true, Vector2.ZERO, false, true)
+	await wait_physics_frames(10)
+
+	var bike_dist_center: float = Vector2(bike.global_position.x - lot_pos.x, bike.global_position.z - lot_pos.y).length()
+	check(
+		bike_dist_center < 2.4 and bike.global_position.y >= lot_ground_y + 0.10,
+		"Step-up na bicicleta sobe o deck de 0.16 m sem travar (dist=%.2f m, y=%.2f vs solo=%.2f)" % [
+			bike_dist_center, bike.global_position.y, lot_ground_y
+		]
+	)
+
+	# 3) Desmonta e valida pezinho (kickstand) inclinando a bicicleta estacionada
+	player.dismount_bike()
+	await wait_physics_frames(35)
+	check(
+		bike.get_visual_lean() > 0.08,
+		"Bicicleta estacionada sem piloto apoia suavemente no pezinho (lean=%.3f rad)" % bike.get_visual_lean()
+	)
+	# Reposiciona bike para o próximo bloco de testes
+	bike.global_position = Vector3(-9.5, world.height_at(-9.5, 56.0) + 0.05, 56.0)
+	bike.global_rotation = Vector3(0.0, 0.0, 0.0)
+	bike.reset_physics_interpolation()
 
 
 func _test_bicycle_mount_bridge_curve_and_climb() -> void:
@@ -115,6 +257,13 @@ func _test_bicycle_mount_bridge_curve_and_climb() -> void:
 	bike.reset_physics_interpolation()
 	await wait_physics_frames(2)
 
+	check(
+		bike.bike_pivot != null and bike.fork_pivot != null and bike.crank_pivot != null and bike.front_wheel_pivot != null,
+		"Bicicleta possui rig articulado (quadro, garfo, rodas e pedivela)"
+	)
+	var wheel_rot_before: float = bike.front_wheel_pivot.rotation.x
+	var crank_rot_before: float = bike.crank_pivot.rotation.x
+
 	player.set_simulated_input(true, Vector2(0.0, 1.0), false, false)
 	await wait_physics_frames(95)
 	await take_shot("drive_03_bike_tp_720p")
@@ -122,14 +271,32 @@ func _test_bicycle_mount_bridge_curve_and_climb() -> void:
 
 	check(bike.global_position.x > 22.0, "Bicicleta avança sobre a ponte do riacho (x final=%.1f)" % bike.global_position.x)
 	check(bike.global_position.y >= ValleyLayout.BRIDGE_DECK_Y - 0.5, "Bicicleta atravessa ponte sem cair")
+	check(absf(bike.front_wheel_pivot.rotation.x - wheel_rot_before) > 0.1, "Rodas da bicicleta giram ao pedalar")
+	check(absf(bike.crank_pivot.rotation.x - crank_rot_before) > 0.1, "Pedivela da bicicleta gira ao pedalar")
 
-	# 2) Curva na bicicleta
+	# 2) Curva na bicicleta + esterço do garfo/guidão
 	var yaw_before: float = bike.global_rotation.y
 	player.set_simulated_input(true, Vector2(1.0, 1.0), false, false)
 	await wait_physics_frames(45)
 	check(absf(angle_difference(yaw_before, bike.global_rotation.y)) >= deg_to_rad(25.0), "Curva na bicicleta funciona")
+	check(absf(bike.fork_pivot.rotation.y) > deg_to_rad(8.0), "Garfo e guidão giram com o esterço")
 
-	# 3) Subida suave na Trilha do Mirante da Serra
+	# 2b) Bunny hop na bicicleta (Espaço) + campainha
+	var hops_before: int = bike.hop_count
+	var y_before_hop: float = bike.global_position.y
+	bike.ring_bell()
+	player.set_simulated_input(true, Vector2(0.0, 0.8), false, false, true)
+	await wait_physics_frames(2)
+	player.set_simulated_input(true, Vector2(0.0, 0.8), false, false, false)
+	var peak_hop_y: float = y_before_hop
+	for _hf: int in 24:
+		await wait_physics_frames(1)
+		peak_hop_y = maxf(peak_hop_y, bike.global_position.y)
+	check(bike.hop_count == hops_before + 1, "Bunny hop na bicicleta dispara com sucesso")
+	check(peak_hop_y > y_before_hop + 0.18, "Bunny hop eleva a bicicleta suavemente (delta=%.2f m)" % (peak_hop_y - y_before_hop))
+	await wait_physics_frames(18)
+
+	# 3) Subida suave na Trilha do Mirante da Serra + pitch realista por raycasts TERRAIN
 	var climb_start := Vector2(46.0, 3.0)
 	var climb_dir := (Vector2(54.0, -22.0) - climb_start).normalized()
 	var climb_yaw: float = atan2(-climb_dir.x, -climb_dir.y)
@@ -140,12 +307,34 @@ func _test_bicycle_mount_bridge_curve_and_climb() -> void:
 	bike.reset_physics_interpolation()
 	await wait_physics_frames(2)
 
+	var max_climb_pitch: float = 0.0
 	player.set_simulated_input(true, Vector2(0.0, 1.0), false, false)
-	await wait_physics_frames(140)
+	for _cf: int in 140:
+		await wait_physics_frames(1)
+		max_climb_pitch = maxf(max_climb_pitch, bike.get_visual_pitch())
+	# Foto lateral/3/4 da integração piloto + bicicleta + inclinação na rampa
+	player.set_camera_orbit_yaw(deg_to_rad(58.0))
+	await wait_frames(4)
+	await take_shot("drive_07_bike_slope_rider")
+	player.set_camera_orbit_yaw(0.0)
+
 	player.set_simulated_input(true, Vector2.ZERO, false, true)
 	await wait_physics_frames(18)
 
 	check(bike.global_position.y > y0 + 0.9, "Bicicleta vence subida da Trilha do Mirante (y0=%.2f -> y1=%.2f)" % [y0, bike.global_position.y])
+	check(
+		max_climb_pitch > deg_to_rad(2.2),
+		"Bicicleta alinha pitch ao aclive do terreno via raycasts TERRAIN (pitch max=%.1f°)" % rad_to_deg(max_climb_pitch)
+	)
+
+	# 4) Farol funcional da bicicleta à noite
+	_session.lighting.set_time(1, 22.5)
+	await wait_frames(3)
+	check(bike.is_headlight_on(), "Farol da bicicleta acende automaticamente à noite ao pedalar")
+	await take_shot("drive_08_bike_night_headlight")
+	check(not bike.toggle_headlight(), "Toggle manual desliga o farol da bicicleta")
+	check(bike.toggle_headlight(), "Toggle manual religa o farol da bicicleta")
+	_session.lighting.set_time(1, 12.0)
 
 	player.toggle_view_mode()
 	check(not player.is_third_person, "Toggle na bicicleta permite visão em 1ª pessoa (guidão)")
@@ -154,7 +343,16 @@ func _test_bicycle_mount_bridge_curve_and_climb() -> void:
 	check(player.current_state == PlayerController.PlayerState.ON_FOOT, "Desmontar retorna para ON_FOOT")
 
 
-func _test_hud_1080p_snapshot() -> void:
+func _test_pause_menu_and_hud_1080p_snapshot() -> void:
+	check(_session.pause_menu_ui != null, "PauseMenuUI instanciado na GameSession")
+	_session.pause_menu_ui.open_pause_menu(&"video")
+	await wait_frames(3)
+	check(_session.pause_menu_ui.is_pause_open(), "Menu de Pausa (Esc) abre corretamente")
+	check(_session.player.has_open_ui_menu(), "Menu de Pausa registra foco de UI no jogador")
+	await take_shot("drive_09_pause_menu_video")
+	_session.pause_menu_ui.close_pause_menu()
+	check(not _session.pause_menu_ui.is_pause_open() and not _session.player.has_open_ui_menu(), "Fechar Menu de Pausa libera foco de UI")
+
 	if is_headless or shots_dir.is_empty():
 		return
 	var p := Vector3(-12.0, _session.world.height_at(-12.0, 58.0) + 0.08, 58.0)

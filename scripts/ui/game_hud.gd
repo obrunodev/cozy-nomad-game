@@ -97,7 +97,7 @@ func _refresh_immediately() -> void:
 
 	var prompt_text: String = ""
 	if _player.current_state == PlayerController.PlayerState.RIDING_BIKE:
-		prompt_text = "[E] Desmontar da bicicleta"
+		prompt_text = "[E] Desmontar · [Espaço] Saltinho · [H] Campainha · [L] Farol"
 	elif _player.current_state == PlayerController.PlayerState.DRIVING_VEHICLE:
 		prompt_text = "[E] Sair do veículo"
 	elif _player.current_state == PlayerController.PlayerState.ON_FOOT and _player.interaction != null:
@@ -229,8 +229,8 @@ func _build_layout() -> void:
 	_prompt_panel.anchor_right = 0.5
 	_prompt_panel.anchor_top = 1.0
 	_prompt_panel.anchor_bottom = 1.0
-	_prompt_panel.offset_left = -165.0
-	_prompt_panel.offset_right = 165.0
+	_prompt_panel.offset_left = -255.0
+	_prompt_panel.offset_right = 255.0
 	_prompt_panel.offset_top = -98.0
 	_prompt_panel.offset_bottom = -60.0
 	_prompt_panel.add_theme_stylebox_override("panel", _make_panel_style())
@@ -267,13 +267,13 @@ func _build_layout() -> void:
 
 	# Dicas discretas de controles no rodapé
 	var hints := Label.new()
-	hints.text = "WASD Mover · V Câmera (1ª/3ª) · E Interagir · B Acampar · Tab VibeTube"
+	hints.text = "WASD Mover · V Câmera · E Interagir · B Acampar · Tab VibeTube · Esc Pausa"
 	hints.anchor_left = 0.5
 	hints.anchor_right = 0.5
 	hints.anchor_top = 1.0
 	hints.anchor_bottom = 1.0
-	hints.offset_left = -310.0
-	hints.offset_right = 310.0
+	hints.offset_left = -350.0
+	hints.offset_right = 350.0
 	hints.offset_top = -34.0
 	hints.offset_bottom = -12.0
 	hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
