@@ -1,6 +1,6 @@
 class_name VillageManager
 extends Node
-## Coordena serviços do vilarejo (Mercearia, Mural de Bicos, Posto, Oficina/1º Carro e cobertura Wi-Fi).
+## Coordena serviços do Camping Fase 1 (Recepção/Cantina, Mural de Bicos, Varanda Wi-Fi, Vestiário e Portão).
 
 signal open_station_ui(station_id: StringName)
 signal status_message(text: String)
@@ -97,7 +97,16 @@ func _process(_delta: float) -> void:
 
 func _on_station_activated(station_id: StringName, _actor: Node) -> void:
 	if station_id == &"wifi_plaza":
-		status_message.emit("Praça Wi-Fi: Sinal Forte! Aperte [Tab] para abrir o VibeTube e publicar vídeos.")
+		status_message.emit("Varanda Wi-Fi: Sinal Forte! Aperte [Tab] para abrir o VibeTube e publicar vídeos.")
+		return
+	if station_id == &"bathhouse":
+		if _player != null:
+			_player.needs.comfort = minf(_player.needs.comfort + 20.0, 100.0)
+			_player.needs.energy = minf(_player.needs.energy + 6.0, 100.0)
+		status_message.emit("Banho rápido e água fresca na pia coletiva! (+Conforto)")
+		return
+	if station_id == &"exit_gate":
+		status_message.emit("Portão de saída: o Hub da Vila (carros, roupas e upgrades) chegará na próxima etapa!")
 		return
 	if station_id == &"fuel_pump":
 		refuel_requested.emit()
@@ -108,9 +117,9 @@ func _build_job_beacon() -> void:
 	if _world == null:
 		return
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.25
-	cyl.bottom_radius = 0.45
-	cyl.height = 14.0
+	cyl.top_radius = 0.22
+	cyl.bottom_radius = 0.40
+	cyl.height = 12.0
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = Color(0.98, 0.80, 0.28, 0.48)
@@ -135,5 +144,5 @@ func _update_job_beacon() -> void:
 		return
 	var p: Vector2 = job_board.active_job.target_pos
 	var hy: float = _world.height_at(p.x, p.y)
-	_job_beacon.global_position = Vector3(p.x, hy + 7.0, p.y)
+	_job_beacon.global_position = Vector3(p.x, hy + 6.0, p.y)
 	_job_beacon.visible = true

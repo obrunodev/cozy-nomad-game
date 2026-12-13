@@ -1,10 +1,10 @@
 class_name TerrainGenerator
 extends RefCounted
-## Gerador determinístico do terreno do Vale 1 km x 1 km.
-## Ordem fixa: 1) Relevo base -> 2) Hidrografia -> 3) Estradas SDF (rampa <= 12%) -> 4) Platôs -> 5) Malha + HeightMapShape3D.
+## Gerador determinístico do terreno da Fase 1 ("Camping Recanto do Pinhal", 260 m x 260 m).
+## Ordem fixa: 1) Anfiteatro + colinas externas -> 2) Riacho e poço -> 3) Platôs e lotes -> 4) Trilhas SDF (<= 10%) -> 5) Ponte -> 6) SurfaceMask.
 
 const MAP_SEED: int = 472026
-const MAX_ROAD_GRADE: float = 0.085
+const MAX_ROAD_GRADE: float = 0.080
 
 var layout: ValleyLayout = null
 var surface_mask: SurfaceMask = null
@@ -22,13 +22,13 @@ func generate(p_layout: ValleyLayout) -> void:
 
 	_step_1_base_relief()
 	_step_2_hydrography_and_banks()
-	_step_3_scenic_and_village_plateaus()
+	_step_3_camp_plateaus_and_lots()
 	_step_4_carve_roads_with_grade_limit()
 	_step_5_finalize_bridge_abutments_and_channel()
 	_step_6_paint_surface_mask()
 
 
-## Consulta bilinear exata na grade de relevo (mesma fonte da malha visual e da colisão).
+## Consulta exata na grade de relevo (alinhada à triangulação 10 -> 01 do HeightMapShape3D no Jolt).
 func height_at(world_x: float, world_z: float) -> float:
 	var fx: float = clampf((world_x + ValleyLayout.HALF_SIZE) / cell_size, 0.0, float(grid_res - 1))
 	var fz: float = clampf((world_z + ValleyLayout.HALF_SIZE) / cell_size, 0.0, float(grid_res - 1))
@@ -42,14 +42,13 @@ func height_at(world_x: float, world_z: float) -> float:
 	var h01: float = heights[(iz + 1) * grid_res + ix]
 	var h11: float = heights[(iz + 1) * grid_res + ix + 1]
 
-	# Triangulação alinhada ao HeightMapShape3D do Godot 4 / Jolt (diagonal 10 -> 01)
 	if tx + tz <= 1.0:
 		return h00 + (h10 - h00) * tx + (h01 - h00) * tz
 	return h11 + (h01 - h11) * (1.0 - tx) + (h10 - h11) * (1.0 - tz)
 
 
 ## Inclinação máxima local (tan(theta) = dy / dx) em torno de (x, z).
-func slope_at(world_x: float, world_z: float, sample_step: float = 2.0) -> float:
+func slope_at(world_x: float, world_z: float, sample_step: float = 1.5) -> float:
 	var hx_pos: float = height_at(world_x + sample_step, world_z)
 	var hx_neg: float = height_at(world_x - sample_step, world_z)
 	var hz_pos: float = height_at(world_x, world_z + sample_step)
@@ -104,7 +103,6 @@ func build_terrain_mesh() -> ArrayMesh:
 			var i10: int = i00 + 1
 			var i01: int = (iz + 1) * grid_res + ix
 			var i11: int = i01 + 1
-			# Mesma diagonal (10 -> 01) usada pelo HeightMapShape3D no Godot 4 / Jolt
 			indices[ptr + 0] = i00
 			indices[ptr + 1] = i10
 			indices[ptr + 2] = i01
@@ -138,34 +136,41 @@ func _step_1_base_relief() -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = MAP_SEED
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.0024
+	noise.frequency = 0.012
 	noise.fractal_octaves = 3
-	noise.fractal_gain = 0.45
+	noise.fractal_gain = 0.48
 
 	var detail := FastNoiseLite.new()
 	detail.seed = MAP_SEED + 73
 	detail.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	detail.frequency = 0.0085
+	detail.frequency = 0.032
 	detail.fractal_octaves = 2
 
 	for iz: int in grid_res:
 		var wz: float = -ValleyLayout.HALF_SIZE + float(iz) * cell_size
 		for ix: int in grid_res:
 			var wx: float = -ValleyLayout.HALF_SIZE + float(ix) * cell_size
-			var base: float = maxf(
-				9.2 + noise.get_noise_2d(wx, wz) * 4.8 + detail.get_noise_2d(wx, wz) * 1.0,
-				ValleyLayout.WATER_Y + 2.2
-			)
+			# Relevo natural ondulado de serra (evita plano artificial, mantendo o camping confortável)
+			var base: float = 6.7 + noise.get_noise_2d(wx, wz) * 1.9 + detail.get_noise_2d(wx, wz) * 0.45
 
-			# Elevação suave no quadrante Nordeste para o Mirante do Pinhal
-			var overlook_dist: float = Vector2(wx, wz).distance_to(Vector2(315.0, -275.0))
-			var overlook_boost: float = 9.0 * _smoothstep(190.0, 28.0, overlook_dist)
+			# Elevação suave no quadrante Nordeste para o Mirante da Serra
+			var overlook_dist: float = Vector2(wx, wz).distance_to(ValleyLayout.OVERLOOK_POS)
+			var overlook_boost: float = 4.2 * _smoothstep(54.0, 10.0, overlook_dist)
 
-			# Moldura natural de colinas perto das bordas do mapa (|x| ou |z| > 385 m)
-			var edge_dist: float = maxf(absf(wx), absf(wz))
-			var rim: float = 24.0 * _smoothstep(385.0, 495.0, edge_dist)
+			# Colinas arborizadas fechando o horizonte 360° do lado de fora da cerca do camping
+			var fdist: float = layout.fence_signed_distance(wx, wz)
+			var rim: float = 0.0
+			if fdist > 2.0:
+				var rim_t: float = _smoothstep(2.0, 42.0, fdist)
+				var rim_var: float = 0.78 + 0.44 * (noise.get_noise_2d(wx * 1.3, wz * 1.3) * 0.5 + 0.5)
+				rim = 16.5 * rim_t * rim_var
+				# Mantém corredor livre para a estrada de acesso saindo do Portão Sul
+				if wz > ValleyLayout.FENCE_MAX_Z - 4.0:
+					var gate_dx: float = absf(wx - ValleyLayout.GATE_CENTER_X)
+					var gate_cut: float = _smoothstep(7.0, 22.0, gate_dx)
+					rim *= gate_cut
 
-			heights[iz * grid_res + ix] = base + overlook_boost + rim
+			heights[iz * grid_res + ix] = maxf(base + overlook_boost + rim, ValleyLayout.WATER_Y + 1.6)
 
 
 func _step_2_hydrography_and_banks() -> void:
@@ -174,99 +179,123 @@ func _step_2_hydrography_and_banks() -> void:
 		for ix: int in grid_res:
 			var wx: float = -ValleyLayout.HALF_SIZE + float(ix) * cell_size
 			var wdist: float = layout.water_distance(wx, wz)
-			if wdist < 28.0:
+			if wdist < 13.0:
 				var idx: int = iz * grid_res + ix
 				var h: float = heights[idx]
 				if wdist <= 0.0:
-					# Fundo do rio/lago claramente abaixo de WATER_Y - 0.6 m
-					var depth_t: float = clampf(-wdist / 9.0, 0.0, 1.0)
+					var depth_t: float = clampf(-wdist / 4.2, 0.0, 1.0)
 					var bed: float = lerpf(ValleyLayout.WATER_Y - 0.55, ValleyLayout.RIVER_BED_Y, depth_t)
 					heights[idx] = minf(h, bed)
 				else:
-					# Margem de areia/cascalho subindo suavemente acima de WATER_Y
-					var bank_t: float = _smoothstep(0.0, 28.0, wdist)
-					var target_bank: float = lerpf(ValleyLayout.WATER_Y + 0.25, maxf(h, ValleyLayout.WATER_Y + 2.0), bank_t)
-					heights[idx] = lerpf(target_bank, h, _smoothstep(10.0, 28.0, wdist))
+					var bank_t: float = _smoothstep(0.0, 13.0, wdist)
+					var target_bank: float = lerpf(ValleyLayout.WATER_Y + 0.22, maxf(h, ValleyLayout.WATER_Y + 1.8), bank_t)
+					heights[idx] = lerpf(target_bank, h, _smoothstep(4.5, 13.0, wdist))
 
 
-func _step_3_scenic_and_village_plateaus() -> void:
+func _step_3_camp_plateaus_and_lots() -> void:
 	for iz: int in grid_res:
 		var wz: float = -ValleyLayout.HALF_SIZE + float(iz) * cell_size
 		for ix: int in grid_res:
 			var wx: float = -ValleyLayout.HALF_SIZE + float(ix) * cell_size
 			var idx: int = iz * grid_res + ix
 
-			# Platô do vilarejo
+			# 1) Pátio da Portaria / Recepção
 			var vdist: float = layout.village_rect_distance(wx, wz)
-			if vdist < 24.0:
-				var t: float = 1.0 - _smoothstep(0.0, 24.0, vdist)
-				heights[idx] = lerpf(heights[idx], ValleyLayout.VILLAGE_Y, t)
+			if vdist < 10.0:
+				var vt: float = 1.0 - _smoothstep(0.0, 10.0, vdist)
+				heights[idx] = lerpf(heights[idx], ValleyLayout.VILLAGE_Y, vt)
 
-			# Clareiras niveladas dos 5 pontos cênicos (nunca invade a calha nem as margens imediatas do rio/lago)
-			if layout.water_distance(wx, wz) > 6.0:
-				for spot: Dictionary in layout.scenic_spots:
-					var spos: Vector2 = spot["pos"]
-					var srad: float = float(spot["radius"])
-					var target_y: float = float(spot["target_y"])
-					var d: float = Vector2(wx, wz).distance_to(spos)
-					if d < srad + 14.0:
-						var st: float = 1.0 - _smoothstep(srad, srad + 14.0, d)
-						heights[idx] = lerpf(heights[idx], target_y, st)
+			# 2) Área de Convivência (Vestiário, Redário e Fogueira Coletiva)
+			var cdist: float = layout.convivencia_rect_distance(wx, wz)
+			if cdist < 10.0:
+				var ct: float = 1.0 - _smoothstep(0.0, 10.0, cdist)
+				heights[idx] = lerpf(heights[idx], ValleyLayout.CONVIVENCIA_Y, ct)
+
+			if layout.water_distance(wx, wz) <= 3.5:
+				continue
+
+			# 3) Bolsões nivelados dos 7 lotes de acampamento
+			for lot: Dictionary in layout.camp_lots:
+				var lpos: Vector2 = lot["pos"]
+				var lrad: float = float(lot["radius"])
+				var ty: float = float(lot["target_y"])
+				var d: float = Vector2(wx, wz).distance_to(lpos)
+				if d < lrad + 6.5:
+					var lt: float = 1.0 - _smoothstep(lrad, lrad + 6.5, d)
+					heights[idx] = lerpf(heights[idx], ty, lt)
+
+			# 4) Clareiras niveladas dos pontos cênicos
+			for spot: Dictionary in layout.scenic_spots:
+				var spos: Vector2 = spot["pos"]
+				var srad: float = float(spot["radius"])
+				var sy: float = float(spot["target_y"])
+				var sd: float = Vector2(wx, wz).distance_to(spos)
+				if sd < srad + 7.5:
+					var st: float = 1.0 - _smoothstep(srad, srad + 7.5, sd)
+					heights[idx] = lerpf(heights[idx], sy, st)
 
 
 func _step_4_carve_roads_with_grade_limit() -> void:
-	# Perfil longitudinal suavizado da estrada principal (fixando cabeceiras da ponte em BRIDGE_DECK_Y)
+	# Alameda principal (acesso Sul -> Portaria -> Recepção -> Convivência -> cabeceira Oeste da ponte)
+	var start_main_h: float = ValleyLayout.VILLAGE_Y
 	layout.main_road_heights = _build_smoothed_road_profile(
-		layout.main_road_points, true, ValleyLayout.BRIDGE_DECK_Y, ValleyLayout.BRIDGE_DECK_Y
+		layout.main_road_points, true, start_main_h, ValleyLayout.BRIDGE_DECK_Y, true
 	)
 	_carve_road_polyline(
 		layout.main_road_points,
 		layout.main_road_heights,
-		ValleyLayout.MAIN_ROAD_HALF_WIDTH + 1.4,
+		ValleyLayout.MAIN_ROAD_HALF_WIDTH + 0.8,
 		ValleyLayout.MAIN_ROAD_HALF_BLEND,
 		true
 	)
 
+	# 3 trilhas internas de terra batida
 	layout.dirt_road_heights.clear()
-	var dirt_targets: Array[float] = [17.5, 7.6, 10.5]
 	for r_idx: int in layout.dirt_roads.size():
 		var pts: PackedVector2Array = layout.dirt_roads[r_idx]
 		var start_h: float = height_at(pts[0].x, pts[0].y)
-		var end_h: float = dirt_targets[r_idx]
+		var end_h: float = height_at(pts[pts.size() - 1].x, pts[pts.size() - 1].y)
+		if r_idx == 0:
+			start_h = ValleyLayout.VILLAGE_Y
+		elif r_idx == 1:
+			# Trilha do Mirante parte exatamente da cabeceira Leste da ponte e sobe até OVERLOOK_Y
+			start_h = ValleyLayout.BRIDGE_DECK_Y
+			end_h = ValleyLayout.OVERLOOK_Y
+		elif r_idx == 2:
+			# Trilha da Prainha parte da trilha Leste e desce suavemente até a prainha
+			end_h = 5.4
 		var profile: PackedFloat32Array = _build_smoothed_road_profile(pts, true, start_h, end_h)
 		layout.dirt_road_heights.append(profile)
 		_carve_road_polyline(
 			pts,
 			profile,
-			ValleyLayout.DIRT_ROAD_HALF_WIDTH + 1.8,
-			ValleyLayout.DIRT_ROAD_HALF_BLEND + 4.0,
+			ValleyLayout.DIRT_ROAD_HALF_WIDTH + 0.8,
+			ValleyLayout.DIRT_ROAD_HALF_BLEND,
 			false
 		)
 
 
 func _step_5_finalize_bridge_abutments_and_channel() -> void:
-	# Reafirma o leito do rio/lago abaixo do vão da ponte e mantém o terreno sob o tabuleiro abaixo de BRIDGE_DECK_Y - 0.35 m
 	for iz: int in grid_res:
 		var wz: float = -ValleyLayout.HALF_SIZE + float(iz) * cell_size
-		if absf(wz - ValleyLayout.BRIDGE_Z) > 26.0:
+		if absf(wz - ValleyLayout.BRIDGE_Z) > 14.0:
 			continue
 		for ix: int in grid_res:
 			var wx: float = -ValleyLayout.HALF_SIZE + float(ix) * cell_size
 			var idx: int = iz * grid_res + ix
-			if wx > ValleyLayout.BRIDGE_WEST_X + 0.5 and wx < ValleyLayout.BRIDGE_EAST_X - 0.5:
-				if absf(wz - ValleyLayout.BRIDGE_Z) <= ValleyLayout.BRIDGE_WIDTH * 0.5 + 8.0:
-					# Distância para a cabeceira mais próxima (0 nas pontas, cresce entrando no vão)
-					var edge_dist: float = minf(wx - ValleyLayout.BRIDGE_WEST_X, ValleyLayout.BRIDGE_EAST_X - wx)
-					var clear_drop: float = lerpf(0.06, 5.8, _smoothstep(0.0, 14.0, edge_dist))
+			if wx > ValleyLayout.BRIDGE_WEST_X + 0.8 and wx < ValleyLayout.BRIDGE_EAST_X - 0.8:
+				if absf(wz - ValleyLayout.BRIDGE_Z) <= ValleyLayout.BRIDGE_WIDTH * 0.5 + 4.0:
+					var edge_dist: float = minf(wx - (ValleyLayout.BRIDGE_WEST_X + 0.8), (ValleyLayout.BRIDGE_EAST_X - 0.8) - wx)
+					var clear_drop: float = lerpf(0.05, 4.4, _smoothstep(0.0, 5.2, edge_dist))
 					heights[idx] = minf(heights[idx], ValleyLayout.BRIDGE_DECK_Y - clear_drop)
-				if layout.water_distance(wx, wz) <= 2.0:
-					heights[idx] = minf(heights[idx], ValleyLayout.RIVER_BED_Y + 0.25)
+				if layout.water_distance(wx, wz) <= 1.2:
+					heights[idx] = minf(heights[idx], ValleyLayout.RIVER_BED_Y + 0.2)
 
 
 func _step_6_paint_surface_mask() -> void:
 	var forest_noise := FastNoiseLite.new()
 	forest_noise.seed = MAP_SEED + 311
-	forest_noise.frequency = 0.006
+	forest_noise.frequency = 0.026
 
 	var mres: int = surface_mask.resolution
 	for cz: int in mres:
@@ -278,44 +307,60 @@ func _step_6_paint_surface_mask() -> void:
 			var h: float = height_at(wx, wz)
 			var wdist: float = layout.water_distance(wx, wz)
 
-			# 1) Fundo / superfície de água e margens de areia
-			if wdist <= 0.8 or h <= ValleyLayout.WATER_Y + 0.05:
+			# 1) Água e margens de seixos/areia do Riacho das Pedras
+			if wdist <= 0.4 or h <= ValleyLayout.WATER_Y + 0.05:
 				surface_mask.set_surface_cell(cx, cz, SurfaceMask.SurfaceType.WATER)
 				continue
-			if wdist <= 9.0:
+			if wdist <= 3.6:
 				surface_mask.set_surface_cell(cx, cz, SurfaceMask.SurfaceType.SAND_BANK)
 				continue
 
-			# 2) Base natural: campo vs chão de floresta
+			# 2) Solo de floresta predominante (bosques densos e fora da cerca) + clareiras de grama
 			var fn: float = forest_noise.get_noise_2d(wx, wz)
-			if fn > -0.05 or absf(wx) > 260.0 or absf(wz) > 240.0:
+			if not layout.is_inside_fence(wx, wz, 8.0) or fn > -0.18:
 				surface_mask.set_surface_cell(cx, cz, SurfaceMask.SurfaceType.FOREST_FLOOR)
 			else:
 				surface_mask.set_surface_cell(cx, cz, SurfaceMask.SurfaceType.NATURAL_GRASS)
 
-			# 3) Platô do vilarejo
-			if layout.village_rect_distance(wx, wz) <= 1.0:
+			# 3) Pátio da Portaria/Recepção e núcleo da Área de Convivência (solo compactado reservado)
+			if layout.village_rect_distance(wx, wz) <= 0.6:
 				surface_mask.set_surface_cell(cx, cz, SurfaceMask.SurfaceType.CAMP_PAD_OR_BUILDING)
+			elif layout.convivencia_rect_distance(wx, wz) <= -2.5:
+				surface_mask.set_surface_cell(cx, cz, SurfaceMask.SurfaceType.NATURAL_GRASS)
 
-	# 4) Pinta estradas de terra na máscara (sobrepõe vegetação/campo)
+	# 4) Lotes de acampamento preparados (cascalho nítido nos piquetes, grama limpa sob decks e clareiras)
+	for lot: Dictionary in layout.camp_lots:
+		var lpos: Vector2 = lot["pos"]
+		var style: StringName = lot["style"]
+		var paint_r: float = 3.6 if style == &"gravel" else 4.6
+		var surf_t: int = (
+			SurfaceMask.SurfaceType.ASPHALT
+			if style == &"gravel"
+			else SurfaceMask.SurfaceType.NATURAL_GRASS
+		)
+		_paint_disc_on_mask(lpos, paint_r, surf_t)
+
+	# 5) Trilhas de terra batida
 	for pts: PackedVector2Array in layout.dirt_roads:
 		_paint_polyline_on_mask(pts, ValleyLayout.DIRT_ROAD_HALF_WIDTH, SurfaceMask.SurfaceType.DIRT_ROAD, false)
 
-	# 5) Pinta estrada principal de asfalto na máscara (maior prioridade)
+	# 6) Alameda principal de cascalho compactado (maior prioridade)
 	_paint_polyline_on_mask(
 		layout.main_road_points, ValleyLayout.MAIN_ROAD_HALF_WIDTH, SurfaceMask.SurfaceType.ASPHALT, true
 	)
 
 
 func _build_smoothed_road_profile(
-	pts: PackedVector2Array, pin_ends: bool, start_h: float, end_h: float
+	pts: PackedVector2Array, pin_ends: bool, start_h: float, end_h: float, pin_reception: bool = false
 ) -> PackedFloat32Array:
 	var n: int = pts.size()
 	var prof := PackedFloat32Array()
 	prof.resize(n)
 	for i: int in n:
 		var p: Vector2 = pts[i]
-		var sampled: float = maxf(height_at(p.x, p.y), ValleyLayout.WATER_Y + 2.0)
+		var sampled: float = maxf(height_at(p.x, p.y), ValleyLayout.WATER_Y + 1.5)
+		if pin_reception and layout.village_rect_distance(p.x, p.y) <= 4.0:
+			sampled = ValleyLayout.VILLAGE_Y
 		prof[i] = sampled
 
 	if pin_ends and n >= 4:
@@ -324,13 +369,16 @@ func _build_smoothed_road_profile(
 		prof[n - 2] = end_h
 		prof[n - 1] = end_h
 
-	# Passagens alternadas de suavização + limite rígido de rampa (<= MAX_ROAD_GRADE)
-	for _iter: int in 80:
+	for _iter: int in 90:
 		if pin_ends and n >= 4:
 			prof[0] = start_h
 			prof[1] = start_h
 			prof[n - 2] = end_h
 			prof[n - 1] = end_h
+		if pin_reception:
+			for i: int in n:
+				if layout.village_rect_distance(pts[i].x, pts[i].y) <= 4.0:
+					prof[i] = ValleyLayout.VILLAGE_Y
 		for i: int in range(1, n - 1):
 			prof[i] = (prof[i - 1] + prof[i] * 2.0 + prof[i + 1]) * 0.25
 		if pin_ends and n >= 4:
@@ -338,6 +386,10 @@ func _build_smoothed_road_profile(
 			prof[1] = start_h
 			prof[n - 2] = end_h
 			prof[n - 1] = end_h
+		if pin_reception:
+			for i: int in n:
+				if layout.village_rect_distance(pts[i].x, pts[i].y) <= 4.0:
+					prof[i] = ValleyLayout.VILLAGE_Y
 		for i: int in range(1, n):
 			var ds: float = maxf(pts[i].distance_to(pts[i - 1]), 0.1)
 			var max_dy: float = ds * MAX_ROAD_GRADE
@@ -361,7 +413,6 @@ func _carve_road_polyline(
 	if n < 2:
 		return
 
-	# Para cada vértice dentro da caixa envolvente de cada segmento, registra o peso mais forte
 	var best_dist := PackedFloat32Array()
 	var best_h := PackedFloat32Array()
 	var total: int = grid_res * grid_res
@@ -392,7 +443,7 @@ func _carve_road_polyline(
 			var wz: float = -ValleyLayout.HALF_SIZE + float(iz) * cell_size
 			for ix: int in range(ix0, ix1 + 1):
 				var wx: float = -ValleyLayout.HALF_SIZE + float(ix) * cell_size
-				if skip_bridge_span and layout.is_under_bridge_span(wx, wz, 2.0, 8.0):
+				if skip_bridge_span and layout.is_under_bridge_span(wx, wz, 1.0, 5.0):
 					continue
 				var t: float = clampf((Vector2(wx, wz) - a).dot(ab) / ab_len_sq, 0.0, 1.0)
 				var closest: Vector2 = a + ab * t
@@ -438,13 +489,30 @@ func _paint_polyline_on_mask(
 		for cz: int in range(cz0, cz1 + 1):
 			for cx: int in range(cx0, cx1 + 1):
 				var wp: Vector2 = surface_mask.cell_to_world_center(cx, cz)
-				if skip_bridge_span and layout.is_under_bridge_span(wp.x, wp.y, 1.0, 2.0):
+				if skip_bridge_span and layout.is_under_bridge_span(wp.x, wp.y, 0.5, 1.5):
 					continue
 				if surface_mask.get_surface_cell(cx, cz) == SurfaceMask.SurfaceType.WATER:
 					continue
 				var t: float = clampf((wp - a).dot(ab) / ab_len_sq, 0.0, 1.0)
 				var dist: float = wp.distance_to(a + ab * t)
 				if dist <= half_width:
+					surface_mask.set_surface_cell(cx, cz, surface_type)
+
+
+func _paint_disc_on_mask(center: Vector2, radius: float, surface_type: int) -> void:
+	var m_cell: float = surface_mask.cell_size
+	var m_res: int = surface_mask.resolution
+	var pad: int = int(ceilf(radius / m_cell)) + 1
+	var cx0: int = clampi(int(floorf((center.x + ValleyLayout.HALF_SIZE) / m_cell)) - pad, 0, m_res - 1)
+	var cx1: int = clampi(int(ceilf((center.x + ValleyLayout.HALF_SIZE) / m_cell)) + pad, 0, m_res - 1)
+	var cz0: int = clampi(int(floorf((center.y + ValleyLayout.HALF_SIZE) / m_cell)) - pad, 0, m_res - 1)
+	var cz1: int = clampi(int(ceilf((center.y + ValleyLayout.HALF_SIZE) / m_cell)) + pad, 0, m_res - 1)
+
+	for cz: int in range(cz0, cz1 + 1):
+		for cx: int in range(cx0, cx1 + 1):
+			var wp: Vector2 = surface_mask.cell_to_world_center(cx, cz)
+			if wp.distance_to(center) <= radius:
+				if surface_mask.get_surface_cell(cx, cz) != SurfaceMask.SurfaceType.WATER:
 					surface_mask.set_surface_cell(cx, cz, surface_type)
 
 

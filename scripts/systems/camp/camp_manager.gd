@@ -51,10 +51,24 @@ func _process(_delta: float) -> void:
 		_update_ghost_in_front_of_player()
 
 
+func has_any_tent_in_inventory() -> bool:
+	if player == null:
+		return false
+	return player.inventory.has_item(&"tent_igloo") or player.inventory.has_item(&"tent")
+
+
+func get_best_tent_tier() -> int:
+	if active_tent != null and is_instance_valid(active_tent) and active_tent.tent_tier >= 1:
+		return active_tent.tent_tier
+	if player != null and player.inventory.has_item(&"tent_igloo"):
+		return 1
+	return 0
+
+
 func start_placing(kind: StringName) -> bool:
 	if player == null or world == null:
 		return false
-	if kind == &"tent" and (active_tent != null or not player.inventory.has_item(&"tent")):
+	if kind == &"tent" and (active_tent != null or not has_any_tent_in_inventory()):
 		camp_status_message.emit("Barraca indisponível na mochila.")
 		return false
 	if kind == &"camp_stove" and (active_stove != null or not player.inventory.has_item(&"camp_stove")):
@@ -106,7 +120,10 @@ func confirm_placing() -> bool:
 func place_at(kind: StringName, world_xz: Vector2, yaw: float) -> bool:
 	if world == null or player == null:
 		return false
-	if not player.inventory.has_item(kind):
+	if kind == &"tent":
+		if not has_any_tent_in_inventory():
+			return false
+	elif not player.inventory.has_item(kind):
 		return false
 	var exclude: Array[RID] = [player.get_rid()]
 	var validation: PlacementValidator.ValidationResult = PlacementValidator.validate_placement(
@@ -120,15 +137,19 @@ func place_at(kind: StringName, world_xz: Vector2, yaw: float) -> bool:
 	if kind == &"tent":
 		if active_tent != null:
 			return false
-		player.inventory.remove_item(&"tent", 1)
+		var tier: int = 1 if player.inventory.has_item(&"tent_igloo") else 0
+		var item_key: StringName = &"tent_igloo" if tier >= 1 else &"tent"
+		player.inventory.remove_item(item_key, 1)
 		var tent: CampTent = TENT_SCENE.instantiate() as CampTent
 		tent.name = "ActiveTent"
+		tent.tent_tier = tier
 		add_child(tent)
+		tent.set_tent_tier(tier)
 		tent.global_position = Vector3(world_xz.x, validation.ground_y, world_xz.y)
 		tent.global_rotation = Vector3(0.0, yaw, 0.0)
 		tent.interaction_requested.connect(_on_tent_interacted)
 		active_tent = tent
-		camp_status_message.emit("Barraca montada!")
+		camp_status_message.emit("Barraca Iglu Conforto montada!" if tier >= 1 else "Barraca clássica montada!")
 		return true
 
 	if kind == &"camp_stove":
@@ -151,11 +172,16 @@ func place_at(kind: StringName, world_xz: Vector2, yaw: float) -> bool:
 func pack_tent() -> bool:
 	if active_tent == null or player == null:
 		return false
+	var tier: int = active_tent.tent_tier
 	if current_shelter == active_tent:
 		exit_shelter()
-	active_tent.queue_free()
+	var old_tent: CampTent = active_tent
 	active_tent = null
-	player.inventory.add_item(&"tent", 1)
+	if old_tent.get_parent() != null:
+		old_tent.get_parent().remove_child(old_tent)
+	old_tent.queue_free()
+	var item_key: StringName = &"tent_igloo" if tier >= 1 else &"tent"
+	player.inventory.add_item(item_key, 1)
 	camp_status_message.emit("Barraca recolhida para a mochila.")
 	return true
 
@@ -163,8 +189,11 @@ func pack_tent() -> bool:
 func pack_stove() -> bool:
 	if active_stove == null or player == null:
 		return false
-	active_stove.queue_free()
+	var old_stove: CampStove = active_stove
 	active_stove = null
+	if old_stove.get_parent() != null:
+		old_stove.get_parent().remove_child(old_stove)
+	old_stove.queue_free()
 	player.inventory.add_item(&"camp_stove", 1)
 	camp_status_message.emit("Fogareiro recolhido para a mochila.")
 	return true
@@ -275,7 +304,10 @@ func _ensure_ghost(kind: StringName) -> void:
 		_ghost_mesh.name = "PlacementGhost"
 		_ghost_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_ghost_mesh)
-	_ghost_mesh.mesh = CampMeshes.get_tent_mesh() if kind == &"tent" else CampMeshes.get_camp_stove_mesh()
+	if kind == &"tent":
+		_ghost_mesh.mesh = CampMeshes.get_tent_mesh_for_tier(get_best_tent_tier())
+	else:
+		_ghost_mesh.mesh = CampMeshes.get_camp_stove_mesh()
 	_ghost_mesh.visible = true
 
 

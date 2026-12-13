@@ -1,6 +1,6 @@
 class_name JobBoard
 extends RefCounted
-## Mural de bicos nômades (progresso lento Tier 0 -> Tier 1, testável headless).
+## Mural de bicos do Camping Recanto do Pinhal (progresso lento Tier 0 -> Tier 1, testável headless).
 
 var jobs: Array[JobData] = []
 var active_job: JobData = null
@@ -12,63 +12,53 @@ func _init() -> void:
 	jobs = [
 		JobData.make(
 			&"job_bridge_delivery",
-			"Entrega na Ponte do Vale",
-			"Leve uma caixa leve até o mirante da Ponte do Vale.",
+			"Inspecionar a Ponte do Riacho",
+			"Vá até o mirante da Ponte do Riacho conferir as lanternas de madeira.",
 			JobData.JobKind.DELIVERY,
 			0,
 			35,
-			Vector2(-58.0, 82.0),
-			"Vista da Ponte do Vale"
+			Vector2(3.0, 17.0),
+			"Ponte do Riacho"
 		),
 		JobData.make(
 			&"job_pine_forage",
-			"Coleta na Clareira dos Pinheiros",
-			"Recolha amostras de ervas na Clareira dos Pinheiros.",
+			"Coletar Lenha na Mata Funda",
+			"Recolha galhos secos na Clareira da Mata Funda para a fogueira coletiva.",
 			JobData.JobKind.FORAGE,
 			0,
 			40,
-			Vector2(-315.0, 295.0),
-			"Clareira dos Pinheiros"
+			Vector2(66.0, -14.0),
+			"Clareira da Mata Funda"
 		),
 		JobData.make(
 			&"job_lake_photo",
-			"Registro do Lago das Pinhas",
-			"Vá até o Lago das Pinhas registrar a paisagem para o guia local.",
+			"Foto do Poço da Nascente",
+			"Vá até o Poço da Nascente registrar a água cristalina para o guia do camping.",
 			JobData.JobKind.PHOTO,
 			0,
 			45,
-			Vector2(88.0, -210.0),
-			"Lago das Pinhas"
+			Vector2(1.0, -54.0),
+			"Poço da Nascente"
 		),
 		JobData.make(
 			&"job_river_delivery",
-			"Encomenda na Prainha do Rio",
-			"Entregue mantimentos para pescadores na Prainha do Rio.",
+			"Suprimentos na Prainha",
+			"Leve água e suprimentos até o ponto de apoio na Prainha do Riacho.",
 			JobData.JobKind.DELIVERY,
 			0,
 			45,
-			Vector2(96.0, 224.0),
-			"Prainha do Rio"
+			Vector2(45.0, 47.0),
+			"Prainha do Riacho"
 		),
 		JobData.make(
 			&"job_overlook_cargo",
-			"Suprimentos no Mirante (Carro)",
-			"Carga pesada de antena até o topo do Mirante do Pinhal.",
+			"Antena do Mirante (Carro)",
+			"Transporte de equipamento pesado até o Mirante da Serra (requer carro).",
 			JobData.JobKind.DELIVERY,
 			1,
 			115,
-			Vector2(315.0, -275.0),
-			"Mirante do Pinhal"
-		),
-		JobData.make(
-			&"job_valley_circuit",
-			"Rota Norte do Vale (Carro)",
-			"Entrega urgente de suprimentos na estrada norte atrás do lago.",
-			JobData.JobKind.DELIVERY,
-			1,
-			130,
-			Vector2(25.0, -335.0),
-			"Estrada Norte do Lago"
+			ValleyLayout.OVERLOOK_POS,
+			"Mirante da Serra"
 		),
 	]
 
