@@ -14,6 +14,10 @@ var _job_label: Label = null
 var _time_label: Label = null
 var _signal_label: Label = null
 var _plan_label: Label = null
+var _morning_badge: PanelContainer = null
+var _morning_badge_lbl: Label = null
+var _morning_badge_visible: bool = false
+var _morning_pulse_time: float = 0.0
 var _prompt_panel: PanelContainer = null
 var _prompt_label: Label = null
 var _toast_panel: PanelContainer = null
@@ -62,6 +66,16 @@ func set_extra_status(fuel_percent: float, active_job_text: String) -> void:
 	_active_job_text = active_job_text
 
 
+func set_morning_badge(visible_flag: bool, text: String = "★ Novo resumo! [Tab]") -> void:
+	_morning_badge_visible = visible_flag
+	if _morning_badge_lbl != null:
+		_morning_badge_lbl.text = text
+	if _morning_badge != null:
+		_morning_badge.visible = visible_flag
+	if visible_flag:
+		_morning_pulse_time = 0.0
+
+
 func show_toast(message: String, duration: float = 3.0) -> void:
 	if _toast_label == null or _toast_panel == null or message.is_empty():
 		return
@@ -92,6 +106,10 @@ func _process(delta: float) -> void:
 				_toast_timer = float(nxt.get("dur", 3.0))
 			elif _toast_panel != null:
 				_toast_panel.visible = false
+	if _morning_badge != null and _morning_badge_visible:
+		_morning_pulse_time += delta
+		var pulse: float = 0.72 + 0.28 * (0.5 + 0.5 * sin(_morning_pulse_time * 4.5))
+		_morning_badge.modulate = Color(1.0, 0.94, 0.76, pulse)
 	_refresh_immediately()
 
 
@@ -255,6 +273,28 @@ func _build_layout() -> void:
 	_plan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_plan_label.add_theme_font_size_override("font_size", 11)
 	tr_box.add_child(_plan_label)
+
+	_morning_badge = PanelContainer.new()
+	_morning_badge.visible = false
+	_morning_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mb_style := StyleBoxFlat.new()
+	mb_style.bg_color = Color(0.24, 0.16, 0.10, 0.92)
+	mb_style.border_color = Color(1.0, 0.78, 0.38, 0.85)
+	mb_style.set_border_width_all(1)
+	mb_style.set_corner_radius_all(8)
+	mb_style.content_margin_left = 8.0
+	mb_style.content_margin_right = 8.0
+	mb_style.content_margin_top = 3.0
+	mb_style.content_margin_bottom = 3.0
+	_morning_badge.add_theme_stylebox_override("panel", mb_style)
+	tr_box.add_child(_morning_badge)
+
+	_morning_badge_lbl = Label.new()
+	_morning_badge_lbl.text = "★ Novo resumo! [Tab]"
+	_morning_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_morning_badge_lbl.add_theme_font_size_override("font_size", 11)
+	_morning_badge_lbl.modulate = Color(1.0, 0.90, 0.56)
+	_morning_badge.add_child(_morning_badge_lbl)
 
 	# Ponto discreto central (retícula)
 	var dot := ColorRect.new()

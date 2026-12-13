@@ -10,6 +10,8 @@ static var _tire_cache: Dictionary[StringName, AudioStreamWAV] = {}
 static var _bike_bell_cache: AudioStreamWAV = null
 static var _hop_land_cache: AudioStreamWAV = null
 static var _journal_chime_cache: AudioStreamWAV = null
+static var _camera_rec_beep_cache: AudioStreamWAV = null
+static var _camera_shutter_cache: AudioStreamWAV = null
 
 
 ## Resolve categoria sonora da superfície sob o jogador/bicicleta (&"wood", &"grass", &"forest", &"gravel").
@@ -142,6 +144,44 @@ static func get_journal_chime_stream() -> AudioStreamWAV:
 		vals[i] = clampf((note1 + note2) * 0.24, -0.75, 0.75)
 	_journal_chime_cache = _pack_16bit_wav(vals, false)
 	return _journal_chime_cache
+
+
+## Bip suave de início de gravação no viewfinder (barramento UI).
+static func get_camera_rec_beep_stream() -> AudioStreamWAV:
+	if _camera_rec_beep_cache != null:
+		return _camera_rec_beep_cache
+	var duration: float = 0.09
+	var samples: int = int(duration * MIX_RATE)
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	for i: int in samples:
+		var t: float = float(i) / float(MIX_RATE)
+		var env: float = sin(clampf(t / duration, 0.0, 1.0) * PI)
+		vals[i] = sin(t * TAU * 880.0) * env * 0.18
+	_camera_rec_beep_cache = _pack_16bit_wav(vals, false)
+	return _camera_rec_beep_cache
+
+
+## Clique + chime curto de captura concluída no viewfinder (barramento UI).
+static func get_camera_shutter_stream() -> AudioStreamWAV:
+	if _camera_shutter_cache != null:
+		return _camera_shutter_cache
+	var duration: float = 0.22
+	var samples: int = int(duration * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6612
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	for i: int in samples:
+		var t: float = float(i) / float(MIX_RATE)
+		var click_env: float = exp(-t * 65.0)
+		var click_sig: float = rng.randf_range(-1.0, 1.0) * 0.25 * click_env
+		var t_chime: float = maxf(t - 0.04, 0.0)
+		var chime_env: float = exp(-t_chime * 18.0) if t >= 0.04 else 0.0
+		var chime_sig: float = (sin(t_chime * TAU * 1046.5) * 0.6 + sin(t_chime * TAU * 1568.0) * 0.3) * chime_env * 0.24
+		vals[i] = clampf(click_sig + chime_sig, -0.75, 0.75)
+	_camera_shutter_cache = _pack_16bit_wav(vals, false)
+	return _camera_shutter_cache
 
 
 static func get_wind_loop() -> AudioStreamWAV:

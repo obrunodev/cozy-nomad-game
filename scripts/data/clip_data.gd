@@ -11,6 +11,8 @@ extends Resource
 @export var base_points: float = 12.0
 @export var has_rare_night_event: bool = false
 @export var used_in_video: bool = false
+@export var framing_bonus: float = 1.0
+@export var thumbnail_path: String = ""
 
 
 func to_dict() -> Dictionary[String, Variant]:
@@ -27,6 +29,8 @@ func to_dict() -> Dictionary[String, Variant]:
 		"base_points": base_points,
 		"has_rare_night_event": has_rare_night_event,
 		"used_in_video": used_in_video,
+		"framing_bonus": framing_bonus,
+		"thumbnail_path": thumbnail_path if ThumbnailCache.is_valid_thumbnail_path(thumbnail_path) else "",
 	}
 	return out
 
@@ -41,6 +45,9 @@ static func from_dict(data: Dictionary) -> ClipData:
 	c.base_points = maxf(1.0, float(data.get("base_points", 12.0)))
 	c.has_rare_night_event = bool(data.get("has_rare_night_event", false))
 	c.used_in_video = bool(data.get("used_in_video", false))
+	c.framing_bonus = clampf(float(data.get("framing_bonus", 1.0)), 1.0, 2.0)
+	var raw_thumb: String = String(data.get("thumbnail_path", ""))
+	c.thumbnail_path = raw_thumb if ThumbnailCache.is_valid_thumbnail_path(raw_thumb) else ""
 	var raw_tags: Variant = data.get("tags", [])
 	if raw_tags is Array:
 		var arr: Array = raw_tags

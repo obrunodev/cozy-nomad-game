@@ -383,7 +383,7 @@ func _physics_on_foot(delta: float) -> void:
 	var jumped: bool = false
 	if not was_floor:
 		velocity.y -= GRAVITY * delta
-	elif not _sim_active and not menu_locked and Input.is_action_just_pressed(&"jump"):
+	elif current_state != PlayerState.CAMERA_MODE and not _sim_active and not menu_locked and Input.is_action_just_pressed(&"jump"):
 		velocity.y = JUMP_VELOCITY
 		jumped = true
 

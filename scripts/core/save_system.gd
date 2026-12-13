@@ -186,7 +186,19 @@ func sanitize_state(raw: Dictionary[String, Variant]) -> Dictionary[String, Vari
 			"total_revenue_earned": maxi(0, _as_int(vt_dict.get("total_revenue_earned", 0), 0)),
 			"next_video_seq": maxi(1, _as_int(vt_dict.get("next_video_seq", 1), 1)),
 		}
-		for opt_key: String in ["visited_spots_featured", "clips", "videos"]:
+		for opt_key: String in [
+			"visited_spots_featured",
+			"clips",
+			"videos",
+			"milestones",
+			"daily_history",
+			"pending_morning_summary",
+			"fulfilled_request_days",
+			"pending_item_rewards",
+			"next_clip_seq",
+			"trends_seed",
+			"last_payout_day",
+		]:
 			if vt_dict.has(opt_key):
 				vt_out[opt_key] = vt_dict[opt_key]
 		result["vibetube"] = vt_out

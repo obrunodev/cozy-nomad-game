@@ -1,8 +1,13 @@
 class_name ClipCapture
 extends Node
-## Analisa a cena ao redor do jogador em 1ª pessoa (viewfinder) e grava Clipes com tags automáticas.
+## Analisa o enquadramento real da câmera em 1ª pessoa (dot + raycast WORLD_SOLID), grava Clipes e miniaturas 256x144.
+
+const FRAMING_PERFECT_DOT: float = 0.72
+const FRAMING_MIN_DOT: float = 0.25
+const FRAMING_BONUS_MULT: float = 1.25
 
 var simulator: VibeTubeSimulator = VibeTubeSimulator.new()
+var thumbnail_dir: String = ThumbnailCache.DEFAULT_DIR
 
 var _world: ValleyWorld = null
 var _player: PlayerController = null
@@ -29,45 +34,122 @@ func setup(
 	_ambience = ambience
 
 
-## Avalia em tempo real o que está sendo enquadrado no viewfinder (tags + pontuação estimada).
+func sync_sequence_from_simulator() -> void:
+	_clip_seq = maxi(_clip_seq, simulator.next_clip_seq)
+
+
+## Avalia em tempo real o que está sendo enquadrado no viewfinder (ângulo, oclusão WORLD_SOLID, tags e pontos).
 func inspect_current_frame() -> Dictionary:
 	var tags: Array[StringName] = []
 	var labels: Array[String] = []
 	var points: float = 10.0
 	var scenic_id: StringName = &""
 	var has_rare: bool = false
+	var best_dot: float = -1.0
+	var framing_perfect: bool = false
+	var framing_blocked: bool = false
 
 	if _player == null or not is_instance_valid(_player):
-		return {"tags": tags, "labels": labels, "points": points, "scenic_id": scenic_id, "has_rare": false}
+		return {
+			"tags": tags,
+			"labels": labels,
+			"points": points,
+			"scenic_id": scenic_id,
+			"has_rare": false,
+			"framing_dot": -1.0,
+			"framing_perfect": false,
+			"framing_bonus": 1.0,
+			"framing_blocked": false,
+		}
 
 	var pos: Vector3 = _player.global_position
+	var cam_info: Dictionary = _resolve_camera_ray_basis()
+	var cam_origin: Vector3 = cam_info["origin"] as Vector3
+	var cam_forward: Vector3 = cam_info["forward"] as Vector3
+	var exclude_rids: Array[RID] = _collect_player_exclude_rids()
+	var space: PhysicsDirectSpaceState3D = _player.get_world_3d().direct_space_state if _player.get_world_3d() != null else null
 
-	# 1) Ponto cênico próximo
+	# 1) Ponto cênico próximo com checagem real de enquadramento + linha de visão livre
 	if _world != null:
 		for spot: ScenicSpot in _world.scenic_nodes:
 			if pos.distance_to(spot.global_position) <= spot.spot_radius + 14.0:
+				var targets: Array[Vector3] = _get_scenic_focus_targets(spot)
+				var eval: Dictionary = _evaluate_targets(cam_origin, cam_forward, targets, space, exclude_rids, 2.2)
+				var spot_dist_xz: float = Vector2(pos.x - spot.global_position.x, pos.z - spot.global_position.z).length()
+				var dot_val: float = float(eval["dot"])
+				if spot_dist_xz < 0.85 and cam_forward.y > -0.65 and not bool(eval["blocked"]):
+					dot_val = maxf(dot_val, 0.55)
+				if bool(eval["blocked"]) and dot_val >= FRAMING_MIN_DOT:
+					framing_blocked = true
+				if not bool(eval["visible"]) or dot_val < FRAMING_MIN_DOT:
+					continue
+
 				scenic_id = spot.spot_id
 				labels.append(spot.display_name)
 				points += 24.0
 				for t: StringName in spot.tags:
 					if not tags.has(t):
 						tags.append(t)
+				best_dot = maxf(best_dot, dot_val)
+				if dot_val >= FRAMING_PERFECT_DOT:
+					framing_perfect = true
 				break
 
-	# 2) Acampamento (barraca e fogareiro)
+	# 2) Acampamento (barraca e fogareiro) com checagem real de enquadramento + oclusão
 	if _camp != null:
 		if _camp.active_tent != null and is_instance_valid(_camp.active_tent):
+			var tent_pos: Vector3 = _camp.active_tent.global_position + Vector3(0.0, 0.72, 0.0)
 			if pos.distance_to(_camp.active_tent.global_position) <= 14.0:
-				tags.append(&"camp_tent")
-				labels.append("Acampamento")
-				points += 14.0
-		if _camp.active_stove != null and is_instance_valid(_camp.active_stove):
-			if pos.distance_to(_camp.active_stove.global_position) <= 12.0:
-				tags.append(&"campfire_cooking")
-				labels.append("Fogareiro Aceso")
-				points += 16.0
+				var inside_tent: bool = _player.is_sheltered and pos.distance_to(_camp.active_tent.global_position) < 2.2
+				if inside_tent and cam_forward.y > -0.75:
+					tags.append(&"camp_tent")
+					labels.append("Acampamento")
+					points += 14.0
+					best_dot = maxf(best_dot, 0.60)
+				else:
+					var eval_tent: Dictionary = _evaluate_targets(cam_origin, cam_forward, [tent_pos], space, exclude_rids, 0.8)
+					var t_dot: float = float(eval_tent["dot"])
+					if bool(eval_tent["blocked"]) and t_dot >= FRAMING_MIN_DOT:
+						framing_blocked = true
+					if bool(eval_tent["visible"]) and t_dot >= FRAMING_MIN_DOT:
+						tags.append(&"camp_tent")
+						labels.append("Acampamento")
+						points += 14.0
+						best_dot = maxf(best_dot, t_dot)
+						if t_dot >= FRAMING_PERFECT_DOT:
+							framing_perfect = true
 
-	# 3) Clima e horário (golden hour / noite / chuva / abrigo na chuva)
+		if _camp.active_stove != null and is_instance_valid(_camp.active_stove):
+			var stove_pos: Vector3 = _camp.active_stove.global_position + Vector3(0.0, 0.45, 0.0)
+			if pos.distance_to(_camp.active_stove.global_position) <= 12.0:
+				var eval_stove: Dictionary = _evaluate_targets(cam_origin, cam_forward, [stove_pos], space, exclude_rids, 0.7)
+				var s_dot: float = float(eval_stove["dot"])
+				if bool(eval_stove["blocked"]) and s_dot >= FRAMING_MIN_DOT:
+					framing_blocked = true
+				if bool(eval_stove["visible"]) and s_dot >= FRAMING_MIN_DOT:
+					tags.append(&"campfire_cooking")
+					labels.append("Fogareiro Aceso")
+					points += 16.0
+					best_dot = maxf(best_dot, s_dot)
+					if s_dot >= FRAMING_PERFECT_DOT:
+						framing_perfect = true
+
+	# 2b) Fogueira Coletiva da área de Convivência
+	var firepit_pos := Vector3(-18.5, ValleyLayout.CONVIVENCIA_Y + 0.45, 20.5)
+	if pos.distance_to(firepit_pos) <= 15.0:
+		var eval_fp: Dictionary = _evaluate_targets(cam_origin, cam_forward, [firepit_pos], space, exclude_rids, 1.2)
+		var fp_dot: float = float(eval_fp["dot"])
+		if bool(eval_fp["blocked"]) and fp_dot >= FRAMING_MIN_DOT:
+			framing_blocked = true
+		if bool(eval_fp["visible"]) and fp_dot >= FRAMING_MIN_DOT:
+			tags.append(&"communal_firepit")
+			labels.append("Fogueira Coletiva")
+			points += 15.0
+			best_dot = maxf(best_dot, fp_dot)
+			if fp_dot >= FRAMING_PERFECT_DOT:
+				framing_perfect = true
+
+	# 3) Clima e horário (golden hour + sol no horizonte / noite / chuva / abrigo na chuva)
 	if _weather != null:
 		if _weather.current_weather == WeatherSystem.WeatherKind.RAIN:
 			tags.append(&"rain")
@@ -87,6 +169,14 @@ func inspect_current_frame() -> Dictionary:
 			tags.append(&"golden_hour")
 			labels.append("Luz Dourada")
 			points += 16.0
+			if _world != null and _world.sun_light != null:
+				var sun_dir: Vector3 = _world.sun_light.global_transform.basis.z.normalized()
+				var sun_target: Vector3 = cam_origin + sun_dir * 70.0
+				var eval_sun: Dictionary = _evaluate_targets(cam_origin, cam_forward, [sun_target], space, exclude_rids, 2.0)
+				var sun_dot: float = float(eval_sun["dot"])
+				if bool(eval_sun["visible"]) and sun_dot >= FRAMING_PERFECT_DOT:
+					framing_perfect = true
+					best_dot = maxf(best_dot, sun_dot)
 		elif _lighting.is_night():
 			tags.append(&"night_vibe")
 			labels.append("Noite na Mata")
@@ -112,26 +202,48 @@ func inspect_current_frame() -> Dictionary:
 		tags.append(&"nature_walk")
 		labels.append("Paisagem do Vale")
 
+	var framing_bonus: float = FRAMING_BONUS_MULT if framing_perfect else 1.0
+	if framing_perfect:
+		points = roundf(points * framing_bonus)
+
 	return {
 		"tags": tags,
 		"labels": labels,
 		"points": points,
 		"scenic_id": scenic_id,
 		"has_rare": has_rare,
+		"framing_dot": best_dot,
+		"framing_perfect": framing_perfect,
+		"framing_bonus": framing_bonus,
+		"framing_blocked": framing_blocked,
 	}
 
 
-## Captura um clipe real com as tags detectadas no quadro atual e adiciona à galeria.
+## Captura uma miniatura 256x144 do viewport atual (retorna "" em headless).
+func capture_thumbnail(clip_id: StringName) -> String:
+	if DisplayServer.get_name() == "headless":
+		return ""
+	var vp: Viewport = get_viewport()
+	return ThumbnailCache.capture_viewport_thumbnail(
+		vp, clip_id, simulator.get_active_thumbnail_paths(), thumbnail_dir
+	)
+
+
+## Captura um clipe real com as tags, bônus de enquadramento e miniatura do quadro atual.
 func capture_clip() -> ClipData:
+	sync_sequence_from_simulator()
 	var info: Dictionary = inspect_current_frame()
 	var clip := ClipData.new()
 	clip.clip_id = StringName("clip_%d" % _clip_seq)
 	_clip_seq += 1
+	simulator.next_clip_seq = _clip_seq
 	clip.day_captured = _lighting.day_count if _lighting != null else 1
 	clip.hour_captured = _lighting.hour if _lighting != null else 12.0
 	clip.scenic_spot_id = info["scenic_id"] as StringName
 	clip.base_points = float(info["points"])
 	clip.has_rare_night_event = bool(info["has_rare"])
+	clip.framing_bonus = float(info.get("framing_bonus", 1.0))
+	clip.thumbnail_path = capture_thumbnail(clip.clip_id)
 
 	var raw_tags: Array = info["tags"] as Array
 	for t: Variant in raw_tags:
@@ -146,3 +258,96 @@ func capture_clip() -> ClipData:
 	simulator.add_clip(clip)
 	Events.clip_captured.emit(clip.clip_id, clip.base_points)
 	return clip
+
+
+func _resolve_camera_ray_basis() -> Dictionary:
+	if _player == null:
+		return {"origin": Vector3.ZERO, "forward": Vector3.FORWARD}
+	var cam: Camera3D = _player.camera
+	if cam != null and is_instance_valid(cam) and cam.is_inside_tree():
+		return {
+			"origin": cam.global_position,
+			"forward": (cam.global_transform.basis.z * -1.0).normalized(),
+		}
+	return {
+		"origin": _player.global_position + Vector3(0.0, PlayerController.EYE_HEIGHT_FOOT, 0.0),
+		"forward": _player.get_aim_forward().normalized(),
+	}
+
+
+func _collect_player_exclude_rids() -> Array[RID]:
+	var out: Array[RID] = []
+	if _player != null:
+		out.append(_player.get_rid())
+		if _player.active_bike is CollisionObject3D:
+			out.append((_player.active_bike as CollisionObject3D).get_rid())
+		if _player.active_vehicle is CollisionObject3D:
+			out.append((_player.active_vehicle as CollisionObject3D).get_rid())
+	return out
+
+
+func _get_scenic_focus_targets(spot: ScenicSpot) -> Array[Vector3]:
+	var sign_pt: Vector3 = spot.global_position + Vector3(0.0, 1.2, 0.0)
+	var out: Array[Vector3] = [sign_pt]
+	match spot.spot_id:
+		&"poco_da_nascente":
+			out.append(Vector3(ValleyLayout.LAKE_CENTER.x, ValleyLayout.WATER_Y + 0.8, ValleyLayout.LAKE_CENTER.y))
+		&"ponte_do_riacho":
+			out.append(Vector3(
+				(ValleyLayout.BRIDGE_WEST_X + ValleyLayout.BRIDGE_EAST_X) * 0.5,
+				ValleyLayout.BRIDGE_DECK_Y + 0.6,
+				ValleyLayout.BRIDGE_Z
+			))
+		&"mirante_da_serra":
+			out.append(Vector3(ValleyLayout.OVERLOOK_POS.x - 4.8, ValleyLayout.OVERLOOK_Y + 0.8, ValleyLayout.OVERLOOK_POS.y - 3.4))
+			out.append(Vector3(20.0, 5.0, -30.0))
+		&"prainha_do_riacho":
+			var rx: float = _world.layout.river_center_x(47.0) if (_world != null and _world.layout != null) else 29.0
+			out.append(Vector3(rx, ValleyLayout.WATER_Y + 0.5, 47.0))
+		&"clareira_mata_funda":
+			out.append(Vector3(66.0, spot.global_position.y + 1.0, -14.0))
+	return out
+
+
+func _evaluate_targets(
+	cam_origin: Vector3,
+	cam_forward: Vector3,
+	targets: Array[Vector3],
+	space: PhysicsDirectSpaceState3D,
+	exclude_rids: Array[RID],
+	target_margin: float
+) -> Dictionary:
+	var best_dot: float = -1.0
+	var any_visible: bool = false
+	var any_blocked: bool = false
+
+	for target_pos: Vector3 in targets:
+		var delta_vec: Vector3 = target_pos - cam_origin
+		var dist: float = delta_vec.length()
+		var dot_val: float = 1.0 if dist < 0.05 else cam_forward.dot(delta_vec / dist)
+		var occluded: bool = false
+		if space != null and dist > 0.35:
+			var query := PhysicsRayQueryParameters3D.create(cam_origin, target_pos, PhysicsLayers.WORLD_SOLID, exclude_rids)
+			query.hit_from_inside = false
+			var hit: Dictionary = space.intersect_ray(query)
+			if not hit.is_empty():
+				var hit_pos: Vector3 = hit["position"] as Vector3
+				if cam_origin.distance_to(hit_pos) < maxf(dist - target_margin, 0.25):
+					occluded = true
+
+		if occluded:
+			any_blocked = true
+		else:
+			any_visible = true
+			best_dot = maxf(best_dot, dot_val)
+
+	if not any_visible and not targets.is_empty():
+		var fallback_vec: Vector3 = targets[0] - cam_origin
+		if fallback_vec.length() > 0.05:
+			best_dot = cam_forward.dot(fallback_vec.normalized())
+
+	return {
+		"visible": any_visible,
+		"blocked": any_blocked and not any_visible,
+		"dot": best_dot,
+	}
