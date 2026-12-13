@@ -1,0 +1,21 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/world/prop_wrapper.gd" id="1_wrap"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_rock"]
+radius = 0.92
+
+[node name="RockProp" type="Node3D"]
+script = ExtResource("1_wrap")
+default_mesh_kind = "rock"
+
+[node name="VisualRoot" type="Node3D" parent="."]
+unique_name_in_owner = true
+
+[node name="RockBody" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="RockBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+shape = SubResource("SphereShape3D_rock")

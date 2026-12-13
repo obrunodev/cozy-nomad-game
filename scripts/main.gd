@@ -2,9 +2,12 @@ extends Node
 ## Raiz fina de bootstrap: roteia flags CLI de teste (sem lógica de gameplay nem de testes aqui).
 
 const TOOLS_DIR: String = "res://scripts/tools"
+const VALLEY_WORLD_SCENE: PackedScene = preload("res://scenes/world/valley_world.tscn")
 const TEST_ROUTES: Dictionary[String, String] = {
 	"--smoke-test": "res://scripts/tools/smoke_test.gd",
 	"--save-test": "res://scripts/tools/save_test.gd",
+	"--map-test": "res://scripts/tools/map_test.gd",
+	"--gallery": "res://scripts/tools/asset_gallery.gd",
 }
 
 
@@ -18,6 +21,21 @@ func _ready() -> void:
 		if args.has(flag):
 			call_deferred("_launch_test_suite", TEST_ROUTES[flag])
 			return
+
+	if DisplayServer.get_name() != "headless":
+		call_deferred("_boot_interactive_preview")
+
+
+func _boot_interactive_preview() -> void:
+	var world: ValleyWorld = VALLEY_WORLD_SCENE.instantiate() as ValleyWorld
+	add_child(world)
+	var cam := Camera3D.new()
+	cam.name = "PreviewCamera"
+	cam.far = 1400.0
+	cam.position = Vector3(-42.0, 22.0, 96.0)
+	add_child(cam)
+	cam.look_at(Vector3(10.0, 8.0, 35.0), Vector3.UP)
+	cam.current = true
 
 
 func _run_check_tools() -> void:
