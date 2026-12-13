@@ -8,6 +8,7 @@ const BICYCLE_SCENE: PackedScene = preload("res://scenes/vehicles/bicycle.tscn")
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/game_hud.tscn")
 const CAMP_UI_SCENE: PackedScene = preload("res://scenes/ui/camp_ui.tscn")
 const VILLAGE_UI_SCENE: PackedScene = preload("res://scenes/ui/village_ui.tscn")
+const VIBETUBE_UI_SCENE: PackedScene = preload("res://scenes/ui/vibetube_ui.tscn")
 const TEST_ROUTES: Dictionary[String, String] = {
 	"--smoke-test": "res://scripts/tools/smoke_test.gd",
 	"--save-test": "res://scripts/tools/save_test.gd",
@@ -17,6 +18,7 @@ const TEST_ROUTES: Dictionary[String, String] = {
 	"--camp-test": "res://scripts/tools/camp_test.gd",
 	"--lighting-test": "res://scripts/tools/lighting_test.gd",
 	"--sound-test": "res://scripts/tools/sound_test.gd",
+	"--vibetube-test": "res://scripts/tools/vibetube_test.gd",
 }
 
 
@@ -90,6 +92,20 @@ func _boot_interactive_game() -> void:
 	var village_ui: VillageUI = VILLAGE_UI_SCENE.instantiate() as VillageUI
 	add_child(village_ui)
 	village_ui.setup(village_mgr, player, hud)
+
+	var clip_capture := ClipCapture.new()
+	clip_capture.name = "ClipCapture"
+	add_child(clip_capture)
+	clip_capture.setup(world, player, camp_mgr, lighting, weather, ambience)
+	camp_mgr.sleep_completed.connect(func(_new_day: int, _wake_h: float) -> void:
+		var paid: int = clip_capture.simulator.process_daily_payout(player.needs)
+		if paid > 0:
+			hud.show_toast("VibeTube pagou +$ %d hoje!" % paid, 3.5)
+	)
+
+	var vt_ui: VibeTubeUI = VIBETUBE_UI_SCENE.instantiate() as VibeTubeUI
+	add_child(vt_ui)
+	vt_ui.setup(clip_capture, player, hud, lighting)
 
 
 func _run_check_tools() -> void:
