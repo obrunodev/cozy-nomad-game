@@ -15,6 +15,8 @@ var scenic_nodes: Array[ScenicSpot] = []
 var terrain_body: StaticBody3D = null
 var terrain_mesh_instance: MeshInstance3D = null
 var water_mesh_instance: MeshInstance3D = null
+var world_environment: WorldEnvironment = null
+var sun_light: DirectionalLight3D = null
 
 var _built: bool = false
 
@@ -70,18 +72,18 @@ func _setup_default_day_atmosphere() -> void:
 	env.fog_light_color = Color(0.76, 0.85, 0.92)
 	env.fog_density = 0.00055
 
-	var world_env := WorldEnvironment.new()
-	world_env.name = "WorldEnvironment"
-	world_env.environment = env
-	add_child(world_env)
+	world_environment = WorldEnvironment.new()
+	world_environment.name = "WorldEnvironment"
+	world_environment.environment = env
+	add_child(world_environment)
 
-	var sun := DirectionalLight3D.new()
-	sun.name = "SunLight"
-	sun.light_color = Color(1.0, 0.95, 0.86)
-	sun.light_energy = 1.25
-	sun.shadow_enabled = true
-	sun.rotation_degrees = Vector3(-42.0, 32.0, 0.0)
-	add_child(sun)
+	sun_light = DirectionalLight3D.new()
+	sun_light.name = "SunLight"
+	sun_light.light_color = Color(1.0, 0.95, 0.86)
+	sun_light.light_energy = 1.25
+	sun_light.shadow_enabled = true
+	sun_light.rotation_degrees = Vector3(-42.0, 32.0, 0.0)
+	add_child(sun_light)
 
 
 func _build_terrain_nodes() -> void:

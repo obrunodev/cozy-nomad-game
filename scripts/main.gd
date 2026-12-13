@@ -14,6 +14,8 @@ const TEST_ROUTES: Dictionary[String, String] = {
 	"--gallery": "res://scripts/tools/asset_gallery.gd",
 	"--drive-test": "res://scripts/tools/drive_test.gd",
 	"--camp-test": "res://scripts/tools/camp_test.gd",
+	"--lighting-test": "res://scripts/tools/lighting_test.gd",
+	"--sound-test": "res://scripts/tools/sound_test.gd",
 }
 
 
@@ -62,6 +64,22 @@ func _boot_interactive_game() -> void:
 	var camp_ui: CampUI = CAMP_UI_SCENE.instantiate() as CampUI
 	add_child(camp_ui)
 	camp_ui.setup(camp_mgr, player, hud)
+
+	var lighting := WorldLighting.new()
+	lighting.name = "WorldLighting"
+	add_child(lighting)
+	lighting.setup(world.world_environment, world.sun_light)
+	camp_mgr.sleep_completed.connect(lighting.set_time)
+
+	var weather := WeatherSystem.new()
+	weather.name = "WeatherSystem"
+	add_child(weather)
+	weather.setup(lighting, player, player)
+
+	var ambience := AmbienceDirector.new()
+	ambience.name = "AmbienceDirector"
+	add_child(ambience)
+	ambience.setup(world.layout, world.get_surface_mask(), lighting, weather, player)
 
 
 func _run_check_tools() -> void:
