@@ -9,6 +9,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const BICYCLE_SCENE: PackedScene = preload("res://scenes/vehicles/bicycle.tscn")
 const TENT_SCENE: PackedScene = preload("res://scenes/camp/tent.tscn")
 const STOVE_SCENE: PackedScene = preload("res://scenes/camp/camp_stove.tscn")
+const OLD_CAR_SCENE: PackedScene = preload("res://scenes/vehicles/old_car.tscn")
 
 var _stage: Node3D = null
 var _cam: Camera3D = null
@@ -23,14 +24,15 @@ func run() -> void:
 	_setup_meter_grid_floor()
 
 	var entries: Array[Dictionary] = [
-		{"name": "Player_175cm", "node": _make_player_sample(), "x": -9.5, "min_h": 1.65, "max_h": 1.85},
-		{"name": "Bicycle", "node": _make_bicycle_sample(), "x": -7.0, "min_h": 0.95, "max_h": 1.20},
-		{"name": "CampStove", "node": STOVE_SCENE.instantiate(), "x": -4.8, "min_h": 0.45, "max_h": 0.80},
-		{"name": "CampTent", "node": TENT_SCENE.instantiate(), "x": -2.0, "min_h": 1.35, "max_h": 1.65},
-		{"name": "RockProp", "node": ROCK_SCENE.instantiate(), "x": 1.2, "min_h": 0.90, "max_h": 1.35},
-		{"name": "ScenicSpot", "node": _make_scenic_sample(), "x": 4.0, "min_h": 1.90, "max_h": 2.30},
-		{"name": "RoundTree", "node": ROUND_TREE_SCENE.instantiate(), "x": 7.6, "min_h": 4.80, "max_h": 6.20},
-		{"name": "PineTree", "node": PINE_SCENE.instantiate(), "x": 11.8, "min_h": 6.50, "max_h": 7.60},
+		{"name": "Player_175cm", "node": _make_player_sample(), "x": -11.5, "min_h": 1.65, "max_h": 1.85},
+		{"name": "Bicycle", "node": _make_bicycle_sample(), "x": -9.0, "min_h": 0.95, "max_h": 1.20},
+		{"name": "OldCar", "node": _make_old_car_sample(), "x": -6.0, "min_h": 1.40, "max_h": 1.75},
+		{"name": "CampStove", "node": STOVE_SCENE.instantiate(), "x": -3.2, "min_h": 0.45, "max_h": 0.80},
+		{"name": "CampTent", "node": TENT_SCENE.instantiate(), "x": -0.4, "min_h": 1.35, "max_h": 1.65},
+		{"name": "RockProp", "node": ROCK_SCENE.instantiate(), "x": 2.4, "min_h": 0.90, "max_h": 1.35},
+		{"name": "ScenicSpot", "node": _make_scenic_sample(), "x": 5.2, "min_h": 1.90, "max_h": 2.30},
+		{"name": "RoundTree", "node": ROUND_TREE_SCENE.instantiate(), "x": 8.6, "min_h": 4.80, "max_h": 6.20},
+		{"name": "PineTree", "node": PINE_SCENE.instantiate(), "x": 12.6, "min_h": 6.50, "max_h": 7.60},
 	]
 
 	for entry: Dictionary in entries:
@@ -57,14 +59,14 @@ func run() -> void:
 
 	if not is_headless and not shots_dir.is_empty():
 		# Foto 1: vista frontal (câmera em -Z olhando para +Z, vendo a frente -Z de cada asset)
-		_cam.position = Vector3(1.2, 3.6, -13.5)
-		_cam.look_at(Vector3(1.2, 2.5, 0.0), Vector3.UP)
+		_cam.position = Vector3(0.5, 4.0, -16.5)
+		_cam.look_at(Vector3(0.5, 2.4, 0.0), Vector3.UP)
 		_cam.reset_physics_interpolation()
 		await take_shot("gallery_01_front")
 
 		# Foto 2: vista lateral/3/4 confirmando pivô y = 0 na grade de 1 m e frente -Z
-		_cam.position = Vector3(-11.5, 3.4, -7.5)
-		_cam.look_at(Vector3(1.5, 2.2, 0.0), Vector3.UP)
+		_cam.position = Vector3(-14.5, 3.6, -9.0)
+		_cam.look_at(Vector3(0.5, 2.1, 0.0), Vector3.UP)
 		_cam.reset_physics_interpolation()
 		await take_shot("gallery_02_side")
 
@@ -81,6 +83,13 @@ func _make_bicycle_sample() -> Node3D:
 	var b: BicycleController = BICYCLE_SCENE.instantiate() as BicycleController
 	b.process_mode = Node.PROCESS_MODE_DISABLED
 	return b
+
+
+func _make_old_car_sample() -> Node3D:
+	var c: VehicleController = OLD_CAR_SCENE.instantiate() as VehicleController
+	c.process_mode = Node.PROCESS_MODE_DISABLED
+	c.freeze = true
+	return c
 
 
 func _make_scenic_sample() -> Node3D:

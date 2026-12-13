@@ -165,20 +165,35 @@ func sanitize_state(raw: Dictionary[String, Variant]) -> Dictionary[String, Vari
 		var active: String = _as_string(vehicles_dict.get("active", owned[0]), owned[0])
 		if not owned.has(active):
 			active = owned[0]
-		result["vehicles"] = {
+		var veh_out: Dictionary[String, Variant] = {
 			"owned": owned,
 			"active": active,
 			"fuel": clampf(_as_float(vehicles_dict.get("fuel", 0.0), 0.0), 0.0, 100.0),
 		}
+		if vehicles_dict.has("car_position"):
+			veh_out["car_position"] = _sanitize_vec3_array(vehicles_dict.get("car_position", [0.0, 0.0, 0.0]))
+		if vehicles_dict.has("car_yaw"):
+			veh_out["car_yaw"] = _as_float(vehicles_dict.get("car_yaw", 0.0), 0.0)
+		result["vehicles"] = veh_out
 
 	var raw_vt: Variant = raw.get("vibetube", null)
 	if raw_vt is Dictionary:
 		var vt_dict: Dictionary = raw_vt
-		result["vibetube"] = {
+		var vt_out: Dictionary[String, Variant] = {
 			"subscribers": maxi(0, _as_int(vt_dict.get("subscribers", 0), 0)),
 			"total_views": maxi(0, _as_int(vt_dict.get("total_views", 0), 0)),
 			"published_count": maxi(0, _as_int(vt_dict.get("published_count", 0), 0)),
+			"total_revenue_earned": maxi(0, _as_int(vt_dict.get("total_revenue_earned", 0), 0)),
+			"next_video_seq": maxi(1, _as_int(vt_dict.get("next_video_seq", 1), 1)),
 		}
+		for opt_key: String in ["visited_spots_featured", "clips", "videos"]:
+			if vt_dict.has(opt_key):
+				vt_out[opt_key] = vt_dict[opt_key]
+		result["vibetube"] = vt_out
+
+	for extra_key: String in ["bicycle", "inventory", "camp", "jobs"]:
+		if raw.has(extra_key) and raw[extra_key] is Dictionary:
+			result[extra_key] = (raw[extra_key] as Dictionary).duplicate(true)
 
 	return result
 

@@ -20,8 +20,10 @@ const JUMP_VELOCITY: float = 5.4
 const GRAVITY: float = 20.0
 const EYE_HEIGHT_FOOT: float = 1.56
 const EYE_HEIGHT_BIKE: float = 1.48
+const EYE_HEIGHT_CAR: float = 1.85
 const SPRING_LEN_FOOT: float = 3.6
 const SPRING_LEN_BIKE: float = 4.4
+const SPRING_LEN_CAR: float = 5.8
 const ALL_RENDER_LAYERS: int = 1048575
 
 var current_state: PlayerState = PlayerState.ON_FOOT
@@ -342,6 +344,8 @@ func _exit_state(prev: PlayerState) -> void:
 	if prev == PlayerState.RIDING_BIKE or prev == PlayerState.DRIVING_VEHICLE:
 		collision_layer = _default_layer
 		collision_mask = _default_mask
+		if visual_root != null:
+			visual_root.visible = true
 	elif prev == PlayerState.CAMP_SHELTER:
 		is_sheltered = false
 		GameSettings.set_ambience_sheltered(false)
@@ -353,16 +357,22 @@ func _enter_state_setup(next: PlayerState) -> void:
 			collision_layer = _default_layer
 			collision_mask = _default_mask
 			is_third_person = foot_prefers_third_person
+			if visual_root != null:
+				visual_root.visible = true
 		PlayerState.RIDING_BIKE:
 			collision_layer = 0
 			collision_mask = 0
 			velocity = Vector3.ZERO
 			is_third_person = vehicle_prefers_third_person
+			if visual_root != null:
+				visual_root.visible = true
 		PlayerState.DRIVING_VEHICLE:
 			collision_layer = 0
 			collision_mask = 0
 			velocity = Vector3.ZERO
 			is_third_person = vehicle_prefers_third_person
+			if visual_root != null:
+				visual_root.visible = false
 		PlayerState.CAMP_SHELTER:
 			collision_layer = 0
 			collision_mask = 0
@@ -382,15 +392,20 @@ func _apply_camera_rig() -> void:
 	if camera_pivot == null or camera_spring == null or camera == null:
 		return
 
-	var eye_y: float = EYE_HEIGHT_BIKE if current_state == PlayerState.RIDING_BIKE else EYE_HEIGHT_FOOT
+	var eye_y: float = EYE_HEIGHT_FOOT
+	if current_state == PlayerState.RIDING_BIKE:
+		eye_y = EYE_HEIGHT_BIKE
+	elif current_state == PlayerState.DRIVING_VEHICLE:
+		eye_y = EYE_HEIGHT_CAR if is_third_person else 1.22
 	camera_pivot.position = Vector3(0.0, eye_y, 0.0)
 
 	if is_third_person:
-		camera_spring.spring_length = (
-			SPRING_LEN_BIKE
-			if (current_state == PlayerState.RIDING_BIKE or current_state == PlayerState.DRIVING_VEHICLE)
-			else SPRING_LEN_FOOT
-		)
+		if current_state == PlayerState.DRIVING_VEHICLE:
+			camera_spring.spring_length = SPRING_LEN_CAR
+		elif current_state == PlayerState.RIDING_BIKE:
+			camera_spring.spring_length = SPRING_LEN_BIKE
+		else:
+			camera_spring.spring_length = SPRING_LEN_FOOT
 		camera.cull_mask = ALL_RENDER_LAYERS
 	else:
 		camera_spring.spring_length = 0.0

@@ -1,14 +1,7 @@
 extends Node
-## Raiz fina de bootstrap: roteia flags CLI de teste (sem lógica de gameplay nem de testes aqui).
+## Raiz fina de bootstrap: roteia flags CLI de teste ou inicia GameSession interativa.
 
 const TOOLS_DIR: String = "res://scripts/tools"
-const VALLEY_WORLD_SCENE: PackedScene = preload("res://scenes/world/valley_world.tscn")
-const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
-const BICYCLE_SCENE: PackedScene = preload("res://scenes/vehicles/bicycle.tscn")
-const HUD_SCENE: PackedScene = preload("res://scenes/ui/game_hud.tscn")
-const CAMP_UI_SCENE: PackedScene = preload("res://scenes/ui/camp_ui.tscn")
-const VILLAGE_UI_SCENE: PackedScene = preload("res://scenes/ui/village_ui.tscn")
-const VIBETUBE_UI_SCENE: PackedScene = preload("res://scenes/ui/vibetube_ui.tscn")
 const TEST_ROUTES: Dictionary[String, String] = {
 	"--smoke-test": "res://scripts/tools/smoke_test.gd",
 	"--save-test": "res://scripts/tools/save_test.gd",
@@ -19,6 +12,7 @@ const TEST_ROUTES: Dictionary[String, String] = {
 	"--lighting-test": "res://scripts/tools/lighting_test.gd",
 	"--sound-test": "res://scripts/tools/sound_test.gd",
 	"--vibetube-test": "res://scripts/tools/vibetube_test.gd",
+	"--bench": "res://scripts/tools/bench_test.gd",
 }
 
 
@@ -38,74 +32,10 @@ func _ready() -> void:
 
 
 func _boot_interactive_game() -> void:
-	var world: ValleyWorld = VALLEY_WORLD_SCENE.instantiate() as ValleyWorld
-	add_child(world)
-
-	var player: PlayerController = PLAYER_SCENE.instantiate() as PlayerController
-	add_child(player)
-	player.setup(world.get_surface_mask())
-	var spawn_x: float = ValleyLayout.VILLAGE_CENTER.x + 28.0
-	var spawn_z: float = ValleyLayout.VILLAGE_CENTER.y
-	player.teleport_to(Vector3(spawn_x, world.height_at(spawn_x, spawn_z) + 0.08, spawn_z), -PI * 0.5)
-	player.activate_camera()
-
-	var bike: BicycleController = BICYCLE_SCENE.instantiate() as BicycleController
-	add_child(bike)
-	bike.global_position = Vector3(spawn_x + 3.5, world.height_at(spawn_x + 3.5, spawn_z) + 0.05, spawn_z)
-	bike.global_rotation = Vector3(0.0, -PI * 0.5, 0.0)
-	bike.reset_physics_interpolation()
-
-	var hud: GameHUD = HUD_SCENE.instantiate() as GameHUD
-	add_child(hud)
-	hud.setup(player)
-
-	var camp_mgr := CampManager.new()
-	camp_mgr.name = "CampManager"
-	add_child(camp_mgr)
-	camp_mgr.setup(world, player)
-
-	var camp_ui: CampUI = CAMP_UI_SCENE.instantiate() as CampUI
-	add_child(camp_ui)
-	camp_ui.setup(camp_mgr, player, hud)
-
-	var lighting := WorldLighting.new()
-	lighting.name = "WorldLighting"
-	add_child(lighting)
-	lighting.setup(world.world_environment, world.sun_light)
-	camp_mgr.sleep_completed.connect(lighting.set_time)
-
-	var weather := WeatherSystem.new()
-	weather.name = "WeatherSystem"
-	add_child(weather)
-	weather.setup(lighting, player, player)
-
-	var ambience := AmbienceDirector.new()
-	ambience.name = "AmbienceDirector"
-	add_child(ambience)
-	ambience.setup(world.layout, world.get_surface_mask(), lighting, weather, player)
-
-	var village_mgr := VillageManager.new()
-	village_mgr.name = "VillageManager"
-	add_child(village_mgr)
-	village_mgr.setup(world, player, hud)
-
-	var village_ui: VillageUI = VILLAGE_UI_SCENE.instantiate() as VillageUI
-	add_child(village_ui)
-	village_ui.setup(village_mgr, player, hud)
-
-	var clip_capture := ClipCapture.new()
-	clip_capture.name = "ClipCapture"
-	add_child(clip_capture)
-	clip_capture.setup(world, player, camp_mgr, lighting, weather, ambience)
-	camp_mgr.sleep_completed.connect(func(_new_day: int, _wake_h: float) -> void:
-		var paid: int = clip_capture.simulator.process_daily_payout(player.needs)
-		if paid > 0:
-			hud.show_toast("VibeTube pagou +$ %d hoje!" % paid, 3.5)
-	)
-
-	var vt_ui: VibeTubeUI = VIBETUBE_UI_SCENE.instantiate() as VibeTubeUI
-	add_child(vt_ui)
-	vt_ui.setup(clip_capture, player, hud, lighting)
+	var session := GameSession.new()
+	session.name = "GameSession"
+	add_child(session)
+	session.build_session(true)
 
 
 func _run_check_tools() -> void:

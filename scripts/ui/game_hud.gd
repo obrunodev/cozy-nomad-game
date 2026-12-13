@@ -9,6 +9,8 @@ var _energy_bar: ProgressBar = null
 var _comfort_bar: ProgressBar = null
 var _money_label: Label = null
 var _status_label: Label = null
+var _fuel_label: Label = null
+var _job_label: Label = null
 var _time_label: Label = null
 var _signal_label: Label = null
 var _prompt_panel: PanelContainer = null
@@ -21,6 +23,8 @@ var _day_number: int = 1
 var _hour_value: float = 8.0
 var _weather_name: String = "Limpo"
 var _has_signal: bool = false
+var _fuel_percent: float = -1.0
+var _active_job_text: String = ""
 
 
 func _ready() -> void:
@@ -36,6 +40,11 @@ func setup(player: PlayerController) -> void:
 
 func set_signal_available(available: bool) -> void:
 	_has_signal = available
+
+
+func set_extra_status(fuel_percent: float, active_job_text: String) -> void:
+	_fuel_percent = fuel_percent
+	_active_job_text = active_job_text
 
 
 func show_toast(message: String, duration: float = 3.0) -> void:
@@ -69,6 +78,15 @@ func _refresh_immediately() -> void:
 	if _status_label != null:
 		var view_txt: String = "3ª pessoa" if _player.is_third_person else "1ª pessoa"
 		_status_label.text = "%s · %s" % [_player.get_state_label(), view_txt]
+	if _fuel_label != null:
+		_fuel_label.visible = _fuel_percent >= 0.0
+		if _fuel_label.visible:
+			_fuel_label.text = "Combustível: %.0f%%" % _fuel_percent
+			_fuel_label.modulate = Color(0.96, 0.78, 0.42) if _fuel_percent > 20.0 else Color(1.0, 0.42, 0.36)
+	if _job_label != null:
+		_job_label.visible = not _active_job_text.is_empty()
+		if _job_label.visible:
+			_job_label.text = "Bico: %s" % _active_job_text
 	if _time_label != null:
 		var hh: int = int(floorf(_hour_value)) % 24
 		var mm: int = int(floorf((_hour_value - floorf(_hour_value)) * 60.0)) % 60
@@ -149,6 +167,18 @@ func _build_layout() -> void:
 	_status_label.add_theme_font_size_override("font_size", 12)
 	_status_label.modulate = Color(0.84, 0.82, 0.78)
 	vbox.add_child(_status_label)
+
+	_fuel_label = Label.new()
+	_fuel_label.visible = false
+	_fuel_label.add_theme_font_size_override("font_size", 12)
+	vbox.add_child(_fuel_label)
+
+	_job_label = Label.new()
+	_job_label.visible = false
+	_job_label.add_theme_font_size_override("font_size", 11)
+	_job_label.modulate = Color(0.98, 0.88, 0.56)
+	_job_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_job_label)
 
 	# Painel superior direito: Relógio, Clima e Sinal VibeTube
 	var top_right := PanelContainer.new()
