@@ -1,0 +1,265 @@
+extends Node
+## Persistência atômica e versionada do estado do jogo (Autoload SaveSystem).
+## Nunca sobrescreve o save diretamente: grava em .tmp -> copia anterior para .bak -> promove .tmp.
+
+const SCHEMA_VERSION: int = 1
+const DEFAULT_SAVE_PATH: String = "user://cozy_nomad_save.json"
+
+var last_load_source: StringName = &"none"
+
+
+## Cria um dicionário de estado inicial válido no schema atual.
+func create_default_state() -> Dictionary[String, Variant]:
+	var state: Dictionary[String, Variant] = {
+		"version": SCHEMA_VERSION,
+		"saved_at_unix": 0,
+		"day": 1,
+		"hour": 8.0,
+		"weather": "clear",
+		"money": 60,
+		"needs": {
+			"hunger": 100.0,
+			"energy": 100.0,
+			"comfort": 80.0,
+		},
+		"player": {
+			"position": [0.0, 0.0, 0.0],
+			"yaw": 0.0,
+			"state": "ON_FOOT",
+		},
+		"vehicles": {
+			"owned": ["bicycle"],
+			"active": "bicycle",
+			"fuel": 0.0,
+		},
+		"vibetube": {
+			"subscribers": 0,
+			"total_views": 0,
+			"published_count": 0,
+		},
+	}
+	return state
+
+
+## Grava o estado de forma atômica (.tmp -> .bak -> arquivo final).
+func save_game(state: Dictionary[String, Variant], path: String = DEFAULT_SAVE_PATH) -> Error:
+	var normalized: Dictionary[String, Variant] = sanitize_state(state)
+	normalized["version"] = SCHEMA_VERSION
+	normalized["saved_at_unix"] = int(Time.get_unix_time_from_system())
+
+	var payload: String = JSON.stringify(normalized, "\t")
+	var tmp_path: String = path + ".tmp"
+	var bak_path: String = path + ".bak"
+
+	var tmp_file: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
+	if tmp_file == null:
+		return FileAccess.get_open_error()
+	tmp_file.store_string(payload)
+	tmp_file.flush()
+	tmp_file.close()
+
+	var abs_path: String = ProjectSettings.globalize_path(path)
+	var abs_tmp: String = ProjectSettings.globalize_path(tmp_path)
+	var abs_bak: String = ProjectSettings.globalize_path(bak_path)
+
+	if FileAccess.file_exists(path):
+		var copy_err: Error = DirAccess.copy_absolute(abs_path, abs_bak)
+		if copy_err != OK:
+			DirAccess.remove_absolute(abs_tmp)
+			return copy_err
+		var remove_err: Error = DirAccess.remove_absolute(abs_path)
+		if remove_err != OK:
+			DirAccess.remove_absolute(abs_tmp)
+			return remove_err
+
+	var rename_err: Error = DirAccess.rename_absolute(abs_tmp, abs_path)
+	if rename_err != OK:
+		if FileAccess.file_exists(bak_path) and not FileAccess.file_exists(path):
+			DirAccess.copy_absolute(abs_bak, abs_path)
+		if FileAccess.file_exists(tmp_path):
+			DirAccess.remove_absolute(abs_tmp)
+		return rename_err
+
+	Events.save_completed.emit(path)
+	return OK
+
+
+## Carrega o save com leitura defensiva; se corrompido, renomeia para .corrompido e tenta .bak.
+func load_game(path: String = DEFAULT_SAVE_PATH) -> Dictionary[String, Variant]:
+	if FileAccess.file_exists(path):
+		var primary: Dictionary[String, Variant] = _try_read_raw_dict(path)
+		if not primary.is_empty():
+			last_load_source = &"primary"
+			var sanitized: Dictionary[String, Variant] = sanitize_state(migrate_state(primary))
+			Events.save_loaded.emit(path)
+			return sanitized
+		_quarantine_corrupted_file(path)
+
+	var bak_path: String = path + ".bak"
+	if FileAccess.file_exists(bak_path):
+		var backup: Dictionary[String, Variant] = _try_read_raw_dict(bak_path)
+		if not backup.is_empty():
+			last_load_source = &"backup"
+			var recovered: Dictionary[String, Variant] = sanitize_state(migrate_state(backup))
+			Events.save_loaded.emit(path)
+			return recovered
+
+	last_load_source = &"default"
+	return create_default_state()
+
+
+## Remove o arquivo de save e seus auxiliares (.tmp, .bak, .corrompido).
+func delete_save(path: String = DEFAULT_SAVE_PATH) -> void:
+	for candidate: String in [path, path + ".tmp", path + ".bak", path + ".corrompido"]:
+		if FileAccess.file_exists(candidate):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(candidate))
+
+
+## Migra schemas mais antigos para SCHEMA_VERSION preservando dados compatíveis.
+func migrate_state(raw: Dictionary[String, Variant]) -> Dictionary[String, Variant]:
+	var migrated: Dictionary[String, Variant] = raw.duplicate(true)
+	var current_version: int = _as_int(migrated.get("version", 0), 0)
+	if current_version < 1:
+		migrated["version"] = 1
+	return migrated
+
+
+## Garante tipos e intervalos válidos para cada campo conhecido (leitura defensiva).
+func sanitize_state(raw: Dictionary[String, Variant]) -> Dictionary[String, Variant]:
+	var result: Dictionary[String, Variant] = create_default_state()
+	result["version"] = SCHEMA_VERSION
+	result["saved_at_unix"] = maxi(0, _as_int(raw.get("saved_at_unix", 0), 0))
+	result["day"] = maxi(1, _as_int(raw.get("day", 1), 1))
+	result["hour"] = clampf(_as_float(raw.get("hour", 8.0), 8.0), 0.0, 23.999)
+
+	var weather: String = _as_string(raw.get("weather", "clear"), "clear")
+	if weather in ["clear", "cloudy", "rain"]:
+		result["weather"] = weather
+
+	result["money"] = maxi(0, _as_int(raw.get("money", 60), 60))
+
+	var raw_needs: Variant = raw.get("needs", null)
+	if raw_needs is Dictionary:
+		var needs_dict: Dictionary = raw_needs
+		result["needs"] = {
+			"hunger": clampf(_as_float(needs_dict.get("hunger", 100.0), 100.0), 0.0, 100.0),
+			"energy": clampf(_as_float(needs_dict.get("energy", 100.0), 100.0), 0.0, 100.0),
+			"comfort": clampf(_as_float(needs_dict.get("comfort", 80.0), 80.0), 0.0, 100.0),
+		}
+
+	var raw_player: Variant = raw.get("player", null)
+	if raw_player is Dictionary:
+		var player_dict: Dictionary = raw_player
+		result["player"] = {
+			"position": _sanitize_vec3_array(player_dict.get("position", [0.0, 0.0, 0.0])),
+			"yaw": _as_float(player_dict.get("yaw", 0.0), 0.0),
+			"state": _as_string(player_dict.get("state", "ON_FOOT"), "ON_FOOT"),
+		}
+
+	var raw_vehicles: Variant = raw.get("vehicles", null)
+	if raw_vehicles is Dictionary:
+		var vehicles_dict: Dictionary = raw_vehicles
+		var owned: Array[String] = _sanitize_string_array(vehicles_dict.get("owned", ["bicycle"]))
+		if owned.is_empty():
+			owned.append("bicycle")
+		var active: String = _as_string(vehicles_dict.get("active", owned[0]), owned[0])
+		if not owned.has(active):
+			active = owned[0]
+		result["vehicles"] = {
+			"owned": owned,
+			"active": active,
+			"fuel": clampf(_as_float(vehicles_dict.get("fuel", 0.0), 0.0), 0.0, 100.0),
+		}
+
+	var raw_vt: Variant = raw.get("vibetube", null)
+	if raw_vt is Dictionary:
+		var vt_dict: Dictionary = raw_vt
+		result["vibetube"] = {
+			"subscribers": maxi(0, _as_int(vt_dict.get("subscribers", 0), 0)),
+			"total_views": maxi(0, _as_int(vt_dict.get("total_views", 0), 0)),
+			"published_count": maxi(0, _as_int(vt_dict.get("published_count", 0), 0)),
+		}
+
+	return result
+
+
+func _try_read_raw_dict(path: String) -> Dictionary[String, Variant]:
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var text: String = file.get_as_text()
+	file.close()
+	if text.strip_edges().is_empty():
+		return {}
+	var json := JSON.new()
+	if json.parse(text) != OK:
+		return {}
+	var parsed: Variant = json.data
+	if not (parsed is Dictionary):
+		return {}
+	var untyped: Dictionary = parsed
+	if not untyped.has("version"):
+		return {}
+	var typed: Dictionary[String, Variant] = {}
+	for key: Variant in untyped.keys():
+		if key is String:
+			typed[String(key)] = untyped[key]
+	return typed
+
+
+func _quarantine_corrupted_file(path: String) -> void:
+	var corrupt_path: String = path + ".corrompido"
+	var abs_path: String = ProjectSettings.globalize_path(path)
+	var abs_corrupt: String = ProjectSettings.globalize_path(corrupt_path)
+	if FileAccess.file_exists(corrupt_path):
+		DirAccess.remove_absolute(abs_corrupt)
+	DirAccess.rename_absolute(abs_path, abs_corrupt)
+
+
+func _as_int(value: Variant, fallback: int) -> int:
+	if value is int:
+		return int(value)
+	if value is float:
+		var f: float = float(value)
+		if is_nan(f) or is_inf(f):
+			return fallback
+		return int(f)
+	return fallback
+
+
+func _as_float(value: Variant, fallback: float) -> float:
+	if value is float or value is int:
+		var f: float = float(value)
+		if is_nan(f) or is_inf(f):
+			return fallback
+		return f
+	return fallback
+
+
+func _as_string(value: Variant, fallback: String) -> String:
+	if value is String:
+		return String(value)
+	return fallback
+
+
+func _sanitize_vec3_array(value: Variant) -> Array[float]:
+	var coords: Array[float] = [0.0, 0.0, 0.0]
+	if value is Array:
+		var arr: Array = value
+		if arr.size() >= 3:
+			coords[0] = _as_float(arr[0], 0.0)
+			coords[1] = _as_float(arr[1], 0.0)
+			coords[2] = _as_float(arr[2], 0.0)
+	return coords
+
+
+func _sanitize_string_array(value: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if value is Array:
+		var arr: Array = value
+		for item: Variant in arr:
+			if item is String:
+				var s: String = String(item)
+				if not s.is_empty() and not out.has(s):
+					out.append(s)
+	return out

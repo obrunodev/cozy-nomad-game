@@ -1,0 +1,23 @@
+extends Node
+## Barramento global de sinais de domínio (Autoload Events).
+
+@warning_ignore("unused_signal")
+signal time_changed(day: int, hour: float)
+@warning_ignore("unused_signal")
+signal weather_changed(weather_id: StringName)
+@warning_ignore("unused_signal")
+signal shelter_entered(shelter_type: StringName)
+@warning_ignore("unused_signal")
+signal shelter_exited(shelter_type: StringName)
+@warning_ignore("unused_signal")
+signal clip_captured(clip_id: StringName, score: float)
+@warning_ignore("unused_signal")
+signal video_published(video_id: StringName)
+@warning_ignore("unused_signal")
+signal rare_night_event_triggered(event_id: StringName, world_position: Vector3)
+@warning_ignore("unused_signal")
+signal vehicle_purchased(vehicle_id: StringName)
+@warning_ignore("unused_signal")
+signal save_completed(slot_path: String)
+@warning_ignore("unused_signal")
+signal save_loaded(slot_path: String)
