@@ -45,6 +45,10 @@ func _exit_tree() -> void:
 		Events.rare_night_event_triggered.disconnect(_on_rare_night_event_journal)
 	if Events.journal_entry_unlocked.is_connected(_on_journal_entry_unlocked):
 		Events.journal_entry_unlocked.disconnect(_on_journal_entry_unlocked)
+	if Events.video_published.is_connected(_on_video_published_rewards):
+		Events.video_published.disconnect(_on_video_published_rewards)
+	if Events.vibetube_milestone_completed.is_connected(_on_vibetube_milestone_completed):
+		Events.vibetube_milestone_completed.disconnect(_on_vibetube_milestone_completed)
 
 
 func build_session(load_existing_save: bool = false, save_path: String = SaveSystem.DEFAULT_SAVE_PATH) -> void:
@@ -140,6 +144,8 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	Events.clip_captured.connect(_on_clip_captured_journal)
 	Events.rare_night_event_triggered.connect(_on_rare_night_event_journal)
 	Events.journal_entry_unlocked.connect(_on_journal_entry_unlocked)
+	Events.video_published.connect(_on_video_published_rewards)
+	Events.vibetube_milestone_completed.connect(_on_vibetube_milestone_completed)
 	_last_announced_day = lighting.day_count
 
 	if load_existing_save and FileAccess.file_exists(save_path):
@@ -160,6 +166,7 @@ func _process(delta: float) -> void:
 		_last_announced_day = lighting.day_count
 		var ev_id: StringName = CampingSchedule.get_event_for_day(_last_announced_day)
 		Events.day_started.emit(_last_announced_day, ev_id)
+		_on_day_slept_vibetube(_last_announced_day, lighting.hour)
 
 	_spot_check_accum += delta
 	if _spot_check_accum >= 0.4:
@@ -320,6 +327,9 @@ func apply_saved_state(state: Dictionary[String, Variant]) -> void:
 	var raw_vt: Variant = state.get("vibetube", {})
 	if raw_vt is Dictionary:
 		clip_capture.simulator.from_dict(raw_vt as Dictionary)
+		clip_capture.sync_sequence_from_simulator()
+		if hud != null:
+			hud.set_morning_badge(clip_capture.simulator.has_unseen_morning_summary())
 
 	var raw_camp: Variant = state.get("camp", {})
 	if raw_camp is Dictionary:
@@ -349,10 +359,23 @@ func _on_car_sleep_requested(car: VehicleController, _actor: Node) -> void:
 	camp_ui.open_shelter_menu()
 
 
-func _on_day_slept_vibetube(_new_day: int, _wake_hour: float) -> void:
-	var paid: int = clip_capture.simulator.process_daily_payout(player.needs)
+func _on_day_slept_vibetube(new_day: int, _wake_hour: float) -> void:
+	var paid: int = clip_capture.simulator.process_daily_payout(player.needs, new_day)
+	if hud != null:
+		hud.set_morning_badge(clip_capture.simulator.has_unseen_morning_summary())
 	if paid > 0 and hud != null:
 		hud.show_toast("VibeTube creditou +$ %d hoje!" % paid, 3.5)
+
+
+func _on_video_published_rewards(_video_id: StringName) -> void:
+	if clip_capture == null or player == null or village_manager == null:
+		return
+	clip_capture.simulator.deliver_pending_rewards(player.inventory, village_manager.shop)
+
+
+func _on_vibetube_milestone_completed(_milestone_id: StringName, reward_money: int, _reward_item_id: StringName) -> void:
+	if hud != null:
+		hud.show_toast("★ Marco VibeTube concluído! (+$ %d e recebido!)" % reward_money, 4.0)
 
 
 func _on_sleep_completed_progression(new_day: int, _wake_hour: float) -> void:

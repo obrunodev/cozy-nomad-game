@@ -7,6 +7,7 @@ func run() -> void:
 	_test_corruption_recovery_from_backup()
 	_test_defensive_read_and_migration()
 	_test_journal_and_forecast_persistence_and_legacy_compat()
+	_test_vibetube_2_persistence_and_legacy_compat()
 	_test_isolated_game_settings()
 	finish()
 
@@ -160,6 +161,80 @@ func _test_journal_and_forecast_persistence_and_legacy_compat() -> void:
 	var j_legacy := NomadJournal.new()
 	j_legacy.from_dict(legacy_loaded.get("journal", {}) as Dictionary)
 	check_near(j_legacy.completion_ratio(), 0.0, 0.0001, "Journal inicializa zerado ao carregar save legado")
+
+
+func _test_vibetube_2_persistence_and_legacy_compat() -> void:
+	var save_path: String = temp_user_path("test_save_vt2", "json")
+	var sim := VibeTubeSimulator.new(889900)
+	var needs := NeedsSimulator.new()
+
+	var c1 := ClipData.new()
+	c1.clip_id = &"clip_1"
+	c1.label = "Poço da Nascente"
+	c1.scenic_spot_id = &"poco_da_nascente"
+	c1.tags = [&"lake", &"golden_hour"]
+	c1.base_points = 40.0
+	c1.framing_bonus = 1.25
+	c1.thumbnail_path = "user://thumbnails/clip_1.jpg"
+	sim.add_clip(c1)
+
+	var c2 := ClipData.new()
+	c2.clip_id = &"clip_2"
+	c2.label = "Fogareiro"
+	c2.tags = [&"campfire_cooking", &"rain"]
+	c2.base_points = 34.0
+	c2.framing_bonus = 1.0
+	c2.thumbnail_path = "data:image/png;base64,INVALIDO"
+	sim.add_clip(c2)
+	sim.next_clip_seq = 3
+
+	sim.subscribers = 140
+	sim.milestones.sync_subscribers(sim.subscribers)
+	var trend_tag: StringName = sim.trends.get_trend_tag(2)
+	var pub: VideoData = sim.publish_video(
+		"Chuva Dourada no Vale", [c1, c2], 2, true, needs, VibeTubeSimulator.STYLE_ASMR, trend_tag, 0.35
+	)
+	check(pub != null, "Publica vídeo VibeTube 2.0 para teste de persistência")
+	sim.process_daily_payout(needs, 3)
+
+	var state: Dictionary[String, Variant] = SaveSystem.create_default_state()
+	state["vibetube"] = sim.to_dict()
+	check(SaveSystem.save_game(state, save_path) == OK, "Save com estado completo VibeTube 2.0 retorna OK")
+
+	var loaded: Dictionary[String, Variant] = SaveSystem.load_game(save_path)
+	var sim_restored := VibeTubeSimulator.new(1)
+	sim_restored.from_dict(loaded.get("vibetube", {}) as Dictionary)
+
+	check(sim_restored.clips.size() == 2, "Clipes restaurados do save (%d)" % sim_restored.clips.size())
+	check_near(sim_restored.clips[0].framing_bonus, 1.25, 0.001, "framing_bonus preservado no save")
+	check(sim_restored.clips[0].thumbnail_path == "user://thumbnails/clip_1.jpg", "thumbnail_path válido preservado no save")
+	check(sim_restored.clips[1].thumbnail_path.is_empty(), "Base64 em thumbnail_path rejeitado na desserialização")
+	check(sim_restored.next_clip_seq == 3, "next_clip_seq preservado no save")
+	check(sim_restored.published_videos.size() == 1, "Vídeos publicados restaurados do save")
+	check(sim_restored.published_videos[0].style == VibeTubeSimulator.STYLE_ASMR, "Estilo de edição ASMR preservado no save")
+	check(sim_restored.published_videos[0].comments.size() >= 3, "Comentários reativos preservados no save")
+	check(
+		sim_restored.milestones.get_state(&"ms_100") == VibeTubeMilestones.STATE_COMPLETED,
+		"Estado do marco ms_100 (completed) preservado no save"
+	)
+	check(sim_restored.get_recent_daily_history(7).size() == 1, "Histórico diário de 7 dias preservado no save")
+	check(sim_restored.has_unseen_morning_summary(), "Resumo da Manhã pendente preservado no save")
+
+	# Retrocompatibilidade com save antigo de VibeTube (sem campos 2.0)
+	var legacy_vt := {
+		"subscribers": 45,
+		"total_views": 320,
+		"total_revenue_earned": 4,
+		"next_video_seq": 2,
+		"clips": [{"clip_id": "clip_1", "label": "Antigo", "tags": ["lake"], "base_points": 20.0}],
+		"videos": [{"video_id": "vid_1", "title": "Vlog Antigo", "target_views": 320, "current_views": 320}],
+	}
+	var sim_legacy := VibeTubeSimulator.new()
+	sim_legacy.from_dict(legacy_vt)
+	check(sim_legacy.subscribers == 45 and sim_legacy.clips.size() == 1, "Save legado do VibeTube carrega sem erro")
+	check_near(sim_legacy.clips[0].framing_bonus, 1.0, 0.001, "Clipe legado cai no framing_bonus padrão 1.0")
+	check(sim_legacy.published_videos[0].style == VibeTubeSimulator.STYLE_BALANCED, "Vídeo legado cai no estilo balanced")
+	check(sim_legacy.next_clip_seq >= 2, "next_clip_seq avança acima dos clipes legados")
 
 
 func _test_isolated_game_settings() -> void:
