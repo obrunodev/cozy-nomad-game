@@ -1,0 +1,43 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/world/scenic_spot.gd" id="1_scenic"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_sign"]
+size = Vector3(1.6, 2.05, 0.3)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_area"]
+radius = 18.0
+
+[node name="ScenicSpot" type="Node3D"]
+script = ExtResource("1_scenic")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+unique_name_in_owner = true
+
+[node name="TitleLabel" type="Label3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 1.54, -0.14)
+pixel_size = 0.0036
+modulate = Color(0.98, 0.95, 0.86, 1)
+outline_modulate = Color(0.16, 0.11, 0.07, 1)
+text = "Ponto Cênico"
+font_size = 38
+outline_size = 8
+
+[node name="SignBody" type="StaticBody3D" parent="."]
+collision_layer = 32
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SignBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.025, 0)
+shape = SubResource("BoxShape3D_sign")
+
+[node name="DetectArea" type="Area3D" parent="."]
+unique_name_in_owner = true
+collision_layer = 64
+collision_mask = 0
+monitoring = false
+
+[node name="DetectShape" type="CollisionShape3D" parent="DetectArea"]
+unique_name_in_owner = true
+shape = SubResource("SphereShape3D_area")

@@ -59,11 +59,11 @@ if ($Fotos -ne "") {
 
 # --- Tabela de modos do Cozy Nomad (novos modos entram conforme suas issues) ---
 $tabela = [ordered]@{
-    "smoke" = @("--headless", "--path", ".", "--", "--smoke-test")
-    "save"  = @("--headless", "--path", ".", "--", "--save-test")
+    "smoke"   = @("--headless", "--path", ".", "--", "--smoke-test")
+    "save"    = @("--headless", "--path", ".", "--", "--save-test")
+    "map"     = @("--path", ".", "--", "--map-test") + $fotosArg
+    "gallery" = @("--path", ".", "--", "--gallery") + $fotosArg
     # Próximas issues do MVP:
-    # "map"      = @("--path", ".", "--", "--map-test") + $fotosArg
-    # "gallery"  = @("--path", ".", "--", "--gallery") + $fotosArg
     # "drive"    = @("--path", ".", "--", "--drive-test") + $fotosArg
     # "camp"     = @("--path", ".", "--", "--camp-test") + $fotosArg
     # "lighting" = @("--path", ".", "--", "--lighting-test") + $fotosArg
@@ -71,7 +71,7 @@ $tabela = [ordered]@{
     # "vibetube" = @("--headless", "--path", ".", "--", "--vibetube-test")
     # "bench"    = @("--path", ".", "--", "--bench")
 }
-$listaTodos = @("smoke", "save")
+$listaTodos = @("smoke", "save", "map", "gallery")
 
 $pedidos = @()
 foreach ($m in $Modos) {
