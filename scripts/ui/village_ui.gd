@@ -38,14 +38,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func open_market() -> void:
-	_show("Mercearia da Serra", "Saldo: $ %d · Mochila: %d/%d" % [
+	_show("Recepção & Cantina do Camping", "Saldo: $ %d · Mochila: %d/%d" % [
 		_player.needs.money, _player.inventory.total_units(), _player.inventory.max_units
 	])
 	for item: ItemData in _village.shop.catalog:
 		var have: int = _player.inventory.get_count(item.item_id)
-		var can: bool = _player.needs.money >= item.price and _player.inventory.free_units() >= 1
+		var is_igloo: bool = item.item_id == &"tent_igloo"
+		var can: bool = (
+			_player.needs.money >= item.price
+			and (have == 0 if is_igloo else _player.inventory.free_units() >= 1)
+		)
 		var iid: StringName = item.item_id
-		_add_button("%s — $ %d (na mochila: %d)" % [item.display_name, item.price, have], func() -> void:
+		var suffix: String = " (Já adquirida)" if (is_igloo and have > 0) else " (na mochila: %d)" % have
+		_add_button("%s — $ %d%s" % [item.display_name, item.price, suffix], func() -> void:
 			_village.buy_shop_item(iid)
 			open_market()
 		, can)
@@ -56,9 +61,9 @@ func open_job_board() -> void:
 	var active_txt: String = (
 		"Ativo: %s (%s)" % [_village.job_board.active_job.title, _village.job_board.active_job.target_label]
 		if _village.job_board.active_job != null
-		else "Escolha um bico para ganhar dinheiro no vale"
+		else "Escolha um bico local para ganhar dinheiro no camping"
 	)
-	_show("Mural de Bicos", active_txt)
+	_show("Mural do Camping", active_txt)
 	var tier: int = _village.get_max_vehicle_tier()
 	for job: JobData in _village.job_board.jobs:
 		var locked: bool = tier < job.min_vehicle_tier

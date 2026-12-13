@@ -1,13 +1,13 @@
 class_name ValleyBridge
 extends Node3D
-## Ponte sólida autossuficiente sobre o rio (Regra do Módulo Sólido: visual e colisão nascem juntos).
+## Ponte sólida autossuficiente sobre o Riacho das Pedras (estilo madeira/pedra aprovado).
 ## Pivô no centro da superfície do tabuleiro (y = 0 local = BRIDGE_DECK_Y no mundo).
 
-@export var span_length: float = 68.8
-@export var deck_width: float = 8.4
-@export var deck_thickness: float = 0.48
-@export var railing_height: float = 1.05
-@export var pillar_depth: float = 7.6
+@export var span_length: float = 23.0
+@export var deck_width: float = 5.4
+@export var deck_thickness: float = 0.42
+@export var railing_height: float = 1.02
+@export var pillar_depth: float = 6.2
 
 var _built: bool = false
 
@@ -45,7 +45,7 @@ func build(p_span_length: float, p_deck_width: float) -> void:
 		&"bridge_deck", Color(0.46, 0.34, 0.23), 0.88
 	)
 	var mat_asphalt_strip: StandardMaterial3D = WorldMaterials.get_solid_material(
-		&"bridge_strip", Color(0.32, 0.33, 0.35), 0.82
+		&"bridge_strip", Color(0.38, 0.35, 0.31), 0.86
 	)
 	var mat_wood: StandardMaterial3D = WorldMaterials.get_solid_material(
 		&"bridge_wood", Color(0.37, 0.25, 0.16), 0.90
@@ -63,21 +63,21 @@ func build(p_span_length: float, p_deck_width: float) -> void:
 		mat_deck
 	)
 
-	# Faixa de rodagem central apenas visual levemente acima (2 cm) para leitura limpa da pista
+	# Prancha central de rodagem levemente acima para leitura limpa
 	var strip_mesh := MeshInstance3D.new()
 	var strip_box := BoxMesh.new()
-	strip_box.size = Vector3(span_length - 0.1, 0.04, deck_width - 1.6)
+	strip_box.size = Vector3(span_length - 0.1, 0.035, maxf(deck_width - 1.2, 2.6))
 	strip_mesh.mesh = strip_box
 	strip_mesh.material_override = mat_asphalt_strip
 	strip_mesh.position = Vector3(0.0, 0.005, 0.0)
 	visual_root.add_child(strip_mesh)
 
 	# 2) Guarda-corpos sólidos laterais (parede física contínua + trilhos e postes visuais)
-	var rail_thick: float = 0.28
+	var rail_thick: float = 0.24
 	var rail_z: float = deck_width * 0.5 - rail_thick * 0.5
+	var post_count: int = maxi(5, int(roundf(span_length / 2.8)) + 1)
 	for side: float in [-1.0, 1.0]:
 		var z_pos: float = side * rail_z
-		# Collider contínuo intransponível ao longo de todo o guarda-corpo
 		var rail_col := CollisionShape3D.new()
 		var rail_shape := BoxShape3D.new()
 		rail_shape.size = Vector3(span_length, railing_height, rail_thick)
@@ -85,68 +85,85 @@ func build(p_span_length: float, p_deck_width: float) -> void:
 		rail_col.position = Vector3(0.0, railing_height * 0.5, z_pos)
 		solid_body.add_child(rail_col)
 
-		# Meio-fio baixo de pedra + 2 vigas longitudinais de madeira
 		_add_visual_box(
 			visual_root,
-			Vector3(0.0, 0.14, z_pos),
-			Vector3(span_length, 0.28, rail_thick + 0.08),
+			Vector3(0.0, 0.13, z_pos),
+			Vector3(span_length, 0.26, rail_thick + 0.06),
 			mat_stone
 		)
 		_add_visual_box(
 			visual_root,
-			Vector3(0.0, 0.62, z_pos),
-			Vector3(span_length, 0.14, rail_thick * 0.8),
+			Vector3(0.0, 0.58, z_pos),
+			Vector3(span_length, 0.12, rail_thick * 0.8),
 			mat_wood
 		)
 		_add_visual_box(
 			visual_root,
-			Vector3(0.0, railing_height - 0.08, z_pos),
-			Vector3(span_length, 0.16, rail_thick),
+			Vector3(0.0, railing_height - 0.07, z_pos),
+			Vector3(span_length, 0.14, rail_thick),
 			mat_wood
 		)
 
-		# Postes espaçados ao longo do vão
-		var post_count: int = 13
 		for i: int in post_count:
 			var t: float = float(i) / float(post_count - 1)
-			var px: float = lerpf(-span_length * 0.5 + 0.3, span_length * 0.5 - 0.3, t)
+			var px: float = lerpf(-span_length * 0.5 + 0.25, span_length * 0.5 - 0.25, t)
 			_add_visual_box(
 				visual_root,
 				Vector3(px, railing_height * 0.5, z_pos),
-				Vector3(0.24, railing_height, rail_thick + 0.04),
+				Vector3(0.20, railing_height, rail_thick + 0.04),
 				mat_wood
 			)
 
-	# 3) Cabeceiras sólidas nas pontas (descem para dentro do terreno) + 4 pares de pilares abaixo do leito
+	# 3) Cabeceiras sólidas nas pontas (descem para dentro do terreno) + pilares proporcionais ao vão
 	var abutment_h: float = 3.2
 	for end_side: float in [-1.0, 1.0]:
-		var ax: float = end_side * (span_length * 0.5 - 1.2)
+		var ax: float = end_side * (span_length * 0.5 - 0.9)
 		_add_solid_part(
 			visual_root,
 			solid_body,
 			Vector3(ax, -deck_thickness - abutment_h * 0.5 + 0.05, 0.0),
-			Vector3(2.8, abutment_h, deck_width + 0.6),
+			Vector3(2.2, abutment_h, deck_width + 0.5),
 			mat_stone
 		)
 
-	var pillar_xs: Array[float] = [-21.0, -7.0, 7.0, 21.0]
+	var pillar_xs: Array[float] = [-span_length * 0.24, span_length * 0.24]
+	if span_length > 40.0:
+		pillar_xs = [-span_length * 0.30, -span_length * 0.10, span_length * 0.10, span_length * 0.30]
 	for px: float in pillar_xs:
 		for z_side: float in [-1.0, 1.0]:
-			var pz: float = z_side * (deck_width * 0.5 - 1.1)
+			var pz: float = z_side * (deck_width * 0.5 - 0.85)
 			_add_solid_part(
 				visual_root,
 				solid_body,
 				Vector3(px, -deck_thickness - pillar_depth * 0.5 + 0.05, pz),
-				Vector3(1.15, pillar_depth, 1.15),
+				Vector3(0.95, pillar_depth, 0.95),
 				mat_stone
 			)
-		# Viga transversal sob o tabuleiro ligando o par de pilares
 		_add_visual_box(
 			visual_root,
-			Vector3(px, -deck_thickness - 0.35, 0.0),
-			Vector3(1.0, 0.65, deck_width - 0.6),
+			Vector3(px, -deck_thickness - 0.30, 0.0),
+			Vector3(0.85, 0.56, deck_width - 0.5),
 			mat_wood
 		)
+
+	# 4) 2 pequenas lanternas quentes acolhedoras nas entradas da ponte
+	var mat_bulb := StandardMaterial3D.new()
+	mat_bulb.albedo_color = Color(1.0, 0.90, 0.64)
+	mat_bulb.emission_enabled = true
+	mat_bulb.emission = Color(1.0, 0.80, 0.44)
+	mat_bulb.emission_energy_multiplier = 1.6
+	for end_side: float in [-1.0, 1.0]:
+		var lx: float = end_side * (span_length * 0.5 - 0.35)
+		_add_visual_box(visual_root, Vector3(lx, railing_height + 0.16, rail_z), Vector3(0.24, 0.24, 0.24), mat_bulb)
+		var light := OmniLight3D.new()
+		light.position = Vector3(lx, railing_height + 0.30, 0.0)
+		light.light_color = Color(1.0, 0.80, 0.50)
+		light.light_energy = 1.4
+		light.omni_range = 10.5
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = 34.0
+		light.shadow_enabled = false
+		visual_root.add_child(light)
 
 
 func _add_solid_part(

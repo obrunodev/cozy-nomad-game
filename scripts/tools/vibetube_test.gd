@@ -136,27 +136,27 @@ func _test_full_capture_publish_payout_flow() -> void:
 	await wait_physics_frames(3)
 	player.activate_camera()
 
-	# Clipe 1: Lago das Pinhas ao pôr do sol (foto do viewfinder!)
+	# Clipe 1: Poço da Nascente ao pôr do sol (foto do viewfinder!)
 	lighting.set_time(1, 18.0)
 	weather.set_weather(WeatherSystem.WeatherKind.CLEAR, true)
-	var lake_pos := Vector3(84.0, world.height_at(84.0, -206.0) + 0.08, -206.0)
-	player.teleport_to(lake_pos, deg_to_rad(52.0))
+	var lake_pos := Vector3(1.5, world.height_at(1.5, -51.0) + 0.08, -51.0)
+	player.teleport_to(lake_pos, deg_to_rad(-76.0))
 	vt_ui.open_viewfinder()
 	await wait_frames(3)
 	var clip1: ClipData = capture.capture_clip()
-	check(clip1.scenic_spot_id == &"lago_das_pinhas", "Clipe 1 detecta ponto cênico Lago das Pinhas")
+	check(clip1.scenic_spot_id == &"poco_da_nascente", "Clipe 1 detecta ponto cênico Poço da Nascente")
 	check(clip1.tags.has(&"golden_hour"), "Clipe 1 detecta luz dourada (18:00)")
 	await take_shot("vibetube_01_viewfinder")
 
-	# Clipe 2: Acampamento montado + fogueira + chuva noturna + evento raro!
-	var tent_xz := Vector2(-304.0, 297.0)
-	var stove_xz := Vector2(-304.0, 293.0)
+	# Clipe 2: Acampamento montado na Clareira da Mata Funda (sem sinal!) + fogueira + chuva noturna + evento raro!
+	var tent_xz := Vector2(66.0, -14.0)
+	var stove_xz := Vector2(66.0, -17.0)
 	camp.place_at(&"tent", tent_xz, 0.0)
 	camp.place_at(&"camp_stove", stove_xz, 0.0)
 	lighting.set_time(1, 23.0)
 	weather.set_weather(WeatherSystem.WeatherKind.RAIN, true)
-	player.teleport_to(Vector3(-303.0, world.height_at(-303.0, 294.0) + 0.08, 294.0), 0.0)
-	ambience.trigger_rare_event_now(&"owl_call", player.global_position + Vector3(0.0, 0.0, 22.0))
+	player.teleport_to(Vector3(66.0, world.height_at(66.0, -16.0) + 0.08, -16.0), 0.0)
+	ambience.trigger_rare_event_now(&"owl_call", player.global_position + Vector3(0.0, 0.0, 18.0))
 	await wait_frames(2)
 
 	var clip2: ClipData = capture.capture_clip()
@@ -169,10 +169,10 @@ func _test_full_capture_publish_payout_flow() -> void:
 	)
 	check(blocked == null, "Publicação bloqueada na floresta sem sinal de internet")
 
-	# Ir até a Praça Wi-Fi do vilarejo -> publicar com sinal
+	# Ir até a Varanda Wi-Fi da Recepção -> publicar com sinal
 	var wifi_pos := Vector3(ValleyLayout.VILLAGE_CENTER.x, ValleyLayout.VILLAGE_Y + 0.08, ValleyLayout.VILLAGE_CENTER.y)
 	player.teleport_to(wifi_pos, 0.0)
-	check(SignalCoverage.has_signal_at(player.global_position), "Praça Wi-Fi oferece sinal para upload")
+	check(SignalCoverage.has_signal_at(player.global_position), "Varanda Wi-Fi oferece sinal para upload")
 	var energy_before: float = player.needs.energy
 	var published: VideoData = capture.simulator.publish_video(
 		"Noite na Mata sob Chuva!", [clip1, clip2], 1, true, player.needs

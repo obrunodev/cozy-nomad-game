@@ -47,18 +47,31 @@ func run() -> void:
 	await wait_physics_frames(3)
 	_player.activate_camera()
 
-	# Monta acampamento na Clareira dos Pinheiros (barraca acesa + fogueira acesa + bike)
-	var tent_xz := Vector2(-304.0, 297.0)
-	var stove_xz := Vector2(-304.0, 293.0)
-	check(_camp.place_at(&"tent", tent_xz, 0.0), "Barraca montada para teste de iluminação")
-	check(_camp.place_at(&"camp_stove", stove_xz, 0.0), "Fogareiro aceso para teste de iluminação")
+	# Monta acampamento no Lote 01 (deck de madeira no Bosque dos Pinheiros)
+	var lot1: Dictionary = _world.layout.camp_lots[0]
+	var lot_pos: Vector2 = lot1["pos"]
+	var lot_yaw: float = float(lot1["yaw"])
+	var b := Basis(Vector3.UP, lot_yaw)
 
-	_bike.global_position = Vector3(-307.6, _world.height_at(-307.6, 295.5) + 0.05, 295.5)
-	_bike.global_rotation = Vector3(0.0, 0.5, 0.0)
+	var tent_off: Vector3 = b * Vector3(0.0, 0.0, 0.55)
+	var stove_off: Vector3 = b * Vector3(0.0, 0.0, -1.75)
+	var bike_off: Vector3 = b * Vector3(-3.6, 0.0, 0.8)
+
+	var tent_xz := Vector2(lot_pos.x + tent_off.x, lot_pos.y + tent_off.z)
+	var stove_xz := Vector2(lot_pos.x + stove_off.x, lot_pos.y + stove_off.z)
+	var bike_xz := Vector2(lot_pos.x + bike_off.x, lot_pos.y + bike_off.z)
+
+	check(_camp.place_at(&"tent", tent_xz, lot_yaw), "Barraca montada para teste de iluminação")
+	check(_camp.place_at(&"camp_stove", stove_xz, lot_yaw), "Fogareiro aceso para teste de iluminação")
+
+	_bike.global_position = Vector3(bike_xz.x, _world.height_at(bike_xz.x, bike_xz.y) + 0.05, bike_xz.y)
+	_bike.global_rotation = Vector3(0.0, lot_yaw + 0.4, 0.0)
 	_bike.reset_physics_interpolation()
 
-	var view_pos := Vector3(-300.5, _world.height_at(-300.5, 288.2) + 0.08, 288.2)
-	var look_dir := (Vector2(-304.3, 295.2) - Vector2(view_pos.x, view_pos.z)).normalized()
+	var cam_off: Vector3 = b * Vector3(1.6, 0.0, -6.2)
+	var view_xz := Vector2(lot_pos.x + cam_off.x, lot_pos.y + cam_off.z)
+	var view_pos := Vector3(view_xz.x, _world.height_at(view_xz.x, view_xz.y) + 0.08, view_xz.y)
+	var look_dir := (lot_pos - view_xz).normalized()
 	_player.teleport_to(view_pos, atan2(-look_dir.x, -look_dir.y))
 	_player.set_view_mode(true)
 	await wait_frames(3)

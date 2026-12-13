@@ -18,12 +18,12 @@ func run() -> void:
 	_cam.current = true
 
 	var waypoints: Array[Vector3] = [
-		Vector3(-210.0, 24.0, 120.0),
-		Vector3(-60.0, 16.0, 62.0),
-		Vector3(35.0, 14.0, 42.0),
-		Vector3(165.0, 22.0, -45.0),
-		Vector3(95.0, 26.0, -215.0),
-		Vector3(-120.0, 32.0, -160.0),
+		Vector3(-22.0, 14.0, 68.0),
+		Vector3(-42.0, 13.0, 28.0),
+		Vector3(-48.0, 15.0, -32.0),
+		Vector3(6.0, 12.0, 8.0),
+		Vector3(44.0, 15.0, -18.0),
+		Vector3(56.0, 19.0, -44.0),
 	]
 
 	# Warmup de shaders e física

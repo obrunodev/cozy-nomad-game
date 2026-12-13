@@ -74,10 +74,11 @@ func open_camp_kit_menu() -> void:
 	_clear_buttons()
 
 	if _camp.active_tent == null:
-		_add_button("Montar Barraca", func() -> void:
+		var tent_label: String = "Montar Barraca Iglu" if _camp.get_best_tent_tier() >= 1 else "Montar Barraca Simples"
+		_add_button(tent_label, func() -> void:
 			close_menu()
 			_camp.start_placing(&"tent")
-		, _player.inventory.has_item(&"tent"))
+		, _camp.has_any_tent_in_inventory())
 	else:
 		_add_button("Recolher Barraca", func() -> void:
 			_camp.pack_tent()
@@ -127,7 +128,12 @@ func open_cooking_menu() -> void:
 func open_shelter_menu() -> void:
 	_mode = &"shelter"
 	var is_tent: bool = _camp.current_shelter is CampTent
-	var title: String = "Dentro da Barraca" if is_tent else "Descansando no Carro"
+	var shelter_q: float = 1.2
+	var title: String = "Descansando no Carro"
+	if is_tent:
+		var t: CampTent = _camp.current_shelter as CampTent
+		shelter_q = t.get_shelter_quality()
+		title = "Barraca Iglu Conforto" if t.tent_tier >= 1 else "Dentro da Barraca Simples"
 	_show_panel(title, "Som externo abafado · abrigo seguro na mata")
 	_clear_buttons()
 
@@ -136,7 +142,7 @@ func open_shelter_menu() -> void:
 		close_menu()
 	, true)
 	_add_button("Dormir até amanhecer (06:30)", func() -> void:
-		_camp.sleep_until_morning(1.0 if is_tent else 1.2)
+		_camp.sleep_until_morning(shelter_q)
 		_camp.exit_shelter()
 		close_menu()
 	, true)

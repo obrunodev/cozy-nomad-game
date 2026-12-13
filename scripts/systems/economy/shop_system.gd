@@ -12,6 +12,7 @@ func _init() -> void:
 		ItemData.make(&"forest_mushroom", "Cogumelos da Mata", ItemData.ItemCategory.INGREDIENT, 18),
 		ItemData.make(&"wild_herb", "Ervas para Chá", ItemData.ItemCategory.INGREDIENT, 14),
 		ItemData.make(&"trail_mix", "Mix de Castanhas", ItemData.ItemCategory.SNACK, 10, 22.0, 4.0, 5.0),
+		ItemData.make(&"tent_igloo", "Upgrade: Barraca Iglu Conforto", ItemData.ItemCategory.EQUIPMENT, 180),
 		ItemData.make(&"fuel_can", "Galão Reserva (15L)", ItemData.ItemCategory.EQUIPMENT, 30),
 	]
 
@@ -27,6 +28,19 @@ func buy_item(item_id: StringName, inventory: Inventory, needs: NeedsSimulator) 
 	var item: ItemData = get_item(item_id)
 	if item == null or inventory == null or needs == null:
 		return false
+	if item_id == &"tent_igloo":
+		if inventory.has_item(&"tent_igloo"):
+			return false
+		if not needs.try_spend_money(item.price):
+			return false
+		# Substitui a barraca básica na mochila sem ocupar espaço extra
+		if inventory.has_item(&"tent"):
+			inventory.remove_item(&"tent", 1)
+		elif inventory.free_units() < 1:
+			needs.add_money(item.price)
+			return false
+		inventory.add_item(&"tent_igloo", 1)
+		return true
 	if inventory.free_units() < 1:
 		return false
 	if not needs.try_spend_money(item.price):

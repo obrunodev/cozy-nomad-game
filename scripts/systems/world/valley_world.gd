@@ -1,6 +1,7 @@
 class_name ValleyWorld
 extends Node3D
-## Cena raiz do Vale 1 km x 1 km: orquestra terreno, água, ponte sólida, pontos cênicos e vegetação.
+## Cena raiz da Fase 1 ("Camping Recanto do Pinhal"): orquestra terreno com texturas nítidas,
+## água, ponte sólida, estruturas do camping, cerca/lotes/mirante, pontos cênicos e floresta densa.
 
 const BRIDGE_SCENE: PackedScene = preload("res://scenes/world/valley_bridge.tscn")
 const SCENIC_SPOT_SCENE: PackedScene = preload("res://scenes/world/scenic_spot.tscn")
@@ -9,7 +10,9 @@ const WATER_SHADER: Shader = preload("res://assets/materials/water_cozy.gdshader
 
 var layout: ValleyLayout = null
 var terrain: TerrainGenerator = null
+var terrain_textures: TerrainTextures = null
 var prop_scatter: PropScatter = null
+var campground_details: CampgroundDetails = null
 var bridge: ValleyBridge = null
 var village: VillageDistrict = null
 var scenic_nodes: Array[ScenicSpot] = []
@@ -27,7 +30,7 @@ func _ready() -> void:
 		build_world()
 
 
-## Monta todos os subsistemas estáticos do vale em ordem determinística.
+## Monta todos os subsistemas estáticos do camping em ordem determinística.
 func build_world() -> void:
 	if _built:
 		return
@@ -37,11 +40,15 @@ func build_world() -> void:
 	terrain = TerrainGenerator.new()
 	terrain.generate(layout)
 
+	terrain_textures = TerrainTextures.new()
+	terrain_textures.generate_all()
+
 	_setup_default_day_atmosphere()
 	_build_terrain_nodes()
 	_build_water_node()
 	_build_bridge_node()
 	_build_village_node()
+	_build_campground_details()
 	_build_scenic_spots()
 	_build_vegetation()
 
@@ -72,7 +79,7 @@ func _setup_default_day_atmosphere() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.76, 0.85, 0.92)
-	env.fog_density = 0.00055
+	env.fog_density = 0.0012
 
 	world_environment = WorldEnvironment.new()
 	world_environment.name = "WorldEnvironment"
@@ -94,6 +101,11 @@ func _build_terrain_nodes() -> void:
 	mat.shader = TERRAIN_SHADER
 	mat.set_shader_parameter("splat_a", splat_textures[0])
 	mat.set_shader_parameter("splat_b", splat_textures[1])
+	mat.set_shader_parameter("tex_grass", terrain_textures.grass_albedo_h)
+	mat.set_shader_parameter("tex_forest", terrain_textures.forest_albedo_h)
+	mat.set_shader_parameter("tex_dirt", terrain_textures.dirt_albedo_h)
+	mat.set_shader_parameter("tex_gravel", terrain_textures.gravel_albedo_h)
+	mat.set_shader_parameter("tex_sand", terrain_textures.sand_albedo_h)
 
 	terrain_mesh_instance = MeshInstance3D.new()
 	terrain_mesh_instance.name = "TerrainMesh"
@@ -137,7 +149,7 @@ func _build_bridge_node() -> void:
 	bridge = inst as ValleyBridge
 	bridge.name = "ValleyBridge"
 	bridge.position = layout.bridge_center_world()
-	bridge.build(layout.bridge_length() + 1.2, ValleyLayout.BRIDGE_WIDTH)
+	bridge.build(layout.bridge_length() + 1.0, ValleyLayout.BRIDGE_WIDTH)
 	add_child(bridge)
 
 
@@ -146,6 +158,13 @@ func _build_village_node() -> void:
 	village.name = "VillageDistrict"
 	add_child(village)
 	village.build()
+
+
+func _build_campground_details() -> void:
+	campground_details = CampgroundDetails.new()
+	campground_details.name = "CampgroundDetails"
+	add_child(campground_details)
+	campground_details.build(terrain, layout)
 
 
 func _build_scenic_spots() -> void:
@@ -171,7 +190,6 @@ func _build_scenic_spots() -> void:
 		spot.name = "Scenic_" + String(sid)
 		var sy: float = terrain.height_at(pos2.x, pos2.y)
 		var spot_pos := Vector3(pos2.x, sy, pos2.y)
-		# Orienta a placa antes de entrar na árvore usando look_at_from_position()
 		var look_target := Vector3(0.0, sy, 0.0)
 		if spot_pos.distance_to(look_target) > 1.0:
 			spot.look_at_from_position(spot_pos, look_target, Vector3.UP)

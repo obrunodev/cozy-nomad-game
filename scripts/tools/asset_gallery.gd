@@ -24,15 +24,16 @@ func run() -> void:
 	_setup_meter_grid_floor()
 
 	var entries: Array[Dictionary] = [
-		{"name": "Player_175cm", "node": _make_player_sample(), "x": -11.5, "min_h": 1.65, "max_h": 1.85},
-		{"name": "Bicycle", "node": _make_bicycle_sample(), "x": -9.0, "min_h": 0.95, "max_h": 1.20},
-		{"name": "OldCar", "node": _make_old_car_sample(), "x": -6.0, "min_h": 1.40, "max_h": 1.75},
-		{"name": "CampStove", "node": STOVE_SCENE.instantiate(), "x": -3.2, "min_h": 0.45, "max_h": 0.80},
-		{"name": "CampTent", "node": TENT_SCENE.instantiate(), "x": -0.4, "min_h": 1.35, "max_h": 1.65},
-		{"name": "RockProp", "node": ROCK_SCENE.instantiate(), "x": 2.4, "min_h": 0.90, "max_h": 1.35},
-		{"name": "ScenicSpot", "node": _make_scenic_sample(), "x": 5.2, "min_h": 1.90, "max_h": 2.30},
-		{"name": "RoundTree", "node": ROUND_TREE_SCENE.instantiate(), "x": 8.6, "min_h": 4.80, "max_h": 6.20},
-		{"name": "PineTree", "node": PINE_SCENE.instantiate(), "x": 12.6, "min_h": 6.50, "max_h": 7.60},
+		{"name": "Player_175cm", "node": _make_player_sample(), "x": -12.8, "min_h": 1.65, "max_h": 1.85},
+		{"name": "Bicycle", "node": _make_bicycle_sample(), "x": -10.4, "min_h": 0.95, "max_h": 1.20},
+		{"name": "OldCar", "node": _make_old_car_sample(), "x": -7.4, "min_h": 1.40, "max_h": 1.75},
+		{"name": "CampStove", "node": STOVE_SCENE.instantiate(), "x": -4.6, "min_h": 0.45, "max_h": 0.80},
+		{"name": "CampTent_Solo", "node": _make_tent_sample(0), "x": -2.2, "min_h": 1.12, "max_h": 1.38},
+		{"name": "CampTent_Igloo", "node": _make_tent_sample(1), "x": 0.8, "min_h": 1.35, "max_h": 1.65},
+		{"name": "RockProp", "node": ROCK_SCENE.instantiate(), "x": 3.6, "min_h": 0.90, "max_h": 1.35},
+		{"name": "ScenicSpot", "node": _make_scenic_sample(), "x": 6.2, "min_h": 1.90, "max_h": 2.30},
+		{"name": "RoundTree", "node": ROUND_TREE_SCENE.instantiate(), "x": 9.4, "min_h": 4.80, "max_h": 6.20},
+		{"name": "PineTree", "node": PINE_SCENE.instantiate(), "x": 13.4, "min_h": 6.50, "max_h": 7.60},
 	]
 
 	for entry: Dictionary in entries:
@@ -90,6 +91,12 @@ func _make_old_car_sample() -> Node3D:
 	c.process_mode = Node.PROCESS_MODE_DISABLED
 	c.freeze = true
 	return c
+
+
+func _make_tent_sample(tier: int) -> Node3D:
+	var t: CampTent = TENT_SCENE.instantiate() as CampTent
+	t.tent_tier = tier
+	return t
 
 
 func _make_scenic_sample() -> Node3D:

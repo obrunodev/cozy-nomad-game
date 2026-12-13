@@ -41,15 +41,17 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	player = PLAYER_SCENE.instantiate() as PlayerController
 	add_child(player)
 	player.setup(world.get_surface_mask())
-	var sx: float = ValleyLayout.VILLAGE_CENTER.x + 26.0
-	var sz: float = ValleyLayout.VILLAGE_CENTER.y
-	player.teleport_to(Vector3(sx, world.height_at(sx, sz) + 0.08, sz), -PI * 0.5)
+	var sx: float = -12.0
+	var sz: float = 62.0
+	player.teleport_to(Vector3(sx, world.height_at(sx, sz) + 0.08, sz), deg_to_rad(28.0))
 	player.activate_camera()
 
 	bike = BICYCLE_SCENE.instantiate() as BicycleController
 	add_child(bike)
-	bike.global_position = Vector3(sx + 3.5, world.height_at(sx + 3.5, sz) + 0.05, sz)
-	bike.global_rotation = Vector3(0.0, -PI * 0.5, 0.0)
+	var bx: float = -6.8
+	var bz: float = 62.0
+	bike.global_position = Vector3(bx, world.height_at(bx, bz) + 0.05, bz)
+	bike.global_rotation = Vector3(0.0, deg_to_rad(90.0), 0.0)
 	bike.reset_physics_interpolation()
 
 	hud = HUD_SCENE.instantiate() as GameHUD
@@ -145,7 +147,7 @@ func spawn_old_car(pos: Vector3 = Vector3.ZERO, yaw: float = -PI * 0.5) -> Vehic
 	add_child(old_car)
 	var spawn_p: Vector3 = pos
 	if spawn_p == Vector3.ZERO:
-		spawn_p = Vector3(-232.0, ValleyLayout.VILLAGE_Y + 0.08, 96.0)
+		spawn_p = Vector3(-10.0, ValleyLayout.VILLAGE_Y + 0.08, 66.0)
 	old_car.teleport_vehicle(spawn_p, yaw)
 	old_car.sleep_requested.connect(_on_car_sleep_requested)
 	return old_car
@@ -160,7 +162,7 @@ func serialize_session() -> Dictionary[String, Variant]:
 	if village_manager.old_car_owned:
 		owned_vehicles.append("old_car")
 
-	var car_pos: Array[float] = [-232.0, ValleyLayout.VILLAGE_Y + 0.08, 96.0]
+	var car_pos: Array[float] = [-10.0, ValleyLayout.VILLAGE_Y + 0.08, 66.0]
 	var car_yaw: float = -PI * 0.5
 	var car_fuel: float = 0.0
 	if old_car != null and is_instance_valid(old_car):
@@ -171,7 +173,11 @@ func serialize_session() -> Dictionary[String, Variant]:
 	var camp_dict: Dictionary[String, Variant] = {}
 	if camp_manager.active_tent != null and is_instance_valid(camp_manager.active_tent):
 		var tp: Vector3 = camp_manager.active_tent.global_position
-		camp_dict["tent"] = {"pos": [tp.x, tp.z], "yaw": camp_manager.active_tent.global_rotation.y}
+		camp_dict["tent"] = {
+			"pos": [tp.x, tp.z],
+			"yaw": camp_manager.active_tent.global_rotation.y,
+			"tier": camp_manager.active_tent.tent_tier,
+		}
 	if camp_manager.active_stove != null and is_instance_valid(camp_manager.active_stove):
 		var sp: Vector3 = camp_manager.active_stove.global_position
 		camp_dict["stove"] = {"pos": [sp.x, sp.z], "yaw": camp_manager.active_stove.global_rotation.y}
@@ -247,8 +253,8 @@ func apply_saved_state(state: Dictionary[String, Variant]) -> void:
 		var has_car: bool = owned_arr.has("old_car")
 		village_manager.set_old_car_owned_from_save(has_car)
 		if has_car:
-			var cp_arr: Array = vd.get("car_position", [-232.0, ValleyLayout.VILLAGE_Y + 0.08, 96.0])
-			var cpos := Vector3(float(cp_arr[0]), float(cp_arr[1]), float(cp_arr[2])) if cp_arr.size() >= 3 else Vector3(-232.0, ValleyLayout.VILLAGE_Y + 0.08, 96.0)
+			var cp_arr: Array = vd.get("car_position", [-10.0, ValleyLayout.VILLAGE_Y + 0.08, 66.0])
+			var cpos := Vector3(float(cp_arr[0]), float(cp_arr[1]), float(cp_arr[2])) if cp_arr.size() >= 3 else Vector3(-10.0, ValleyLayout.VILLAGE_Y + 0.08, 66.0)
 			var car: VehicleController = spawn_old_car(cpos, float(vd.get("car_yaw", -PI * 0.5)))
 			car.fuel.fuel_liters = clampf(float(vd.get("fuel", car.fuel.capacity_liters)), 0.0, car.fuel.capacity_liters)
 
@@ -266,8 +272,9 @@ func apply_saved_state(state: Dictionary[String, Variant]) -> void:
 		if cd.has("tent") and cd["tent"] is Dictionary:
 			var td: Dictionary = cd["tent"] as Dictionary
 			var tpos: Array = td.get("pos", [])
+			var t_tier: int = int(td.get("tier", 0))
 			if tpos.size() >= 2 and camp_manager.active_tent == null:
-				player.inventory.add_item(&"tent", 1)
+				player.inventory.add_item(&"tent_igloo" if t_tier >= 1 else &"tent", 1)
 				camp_manager.place_at(&"tent", Vector2(float(tpos[0]), float(tpos[1])), float(td.get("yaw", 0.0)))
 		if cd.has("stove") and cd["stove"] is Dictionary:
 			var sd: Dictionary = cd["stove"] as Dictionary
