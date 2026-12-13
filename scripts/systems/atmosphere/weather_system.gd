@@ -11,6 +11,7 @@ enum WeatherKind {
 var current_weather: WeatherKind = WeatherKind.CLEAR
 var rain_intensity: float = 0.0
 var auto_cycle: bool = true
+var forecast: WeatherForecast = WeatherForecast.new()
 
 var _lighting: WorldLighting = null
 var _follow_target: Node3D = null
@@ -18,6 +19,8 @@ var _player: PlayerController = null
 var _rain_particles: CPUParticles3D = null
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _next_change_timer: float = 240.0
+var _last_forecast_day: int = -1
+var _last_forecast_block: int = -1
 
 
 func _ready() -> void:
@@ -29,7 +32,38 @@ func setup(lighting: WorldLighting, follow_target: Node3D, player: PlayerControl
 	_lighting = lighting
 	_follow_target = follow_target
 	_player = player
-	set_weather(current_weather, true)
+	if auto_cycle and _lighting != null and forecast != null:
+		sync_to_forecast(true)
+	else:
+		set_weather(current_weather, true)
+
+
+func set_forecast_seed(seed_value: int) -> void:
+	if forecast == null:
+		forecast = WeatherForecast.new(seed_value)
+	else:
+		forecast.set_seed(seed_value)
+	_last_forecast_day = -1
+	_last_forecast_block = -1
+
+
+func sync_to_forecast(instant: bool = false) -> void:
+	if not auto_cycle or _lighting == null or forecast == null:
+		return
+	var eff_day: int = forecast.effective_day_for(_lighting.day_count, _lighting.hour)
+	var block: int = WeatherForecast.block_for_hour(_lighting.hour)
+	_last_forecast_day = eff_day
+	_last_forecast_block = block
+	var target: WeatherKind = forecast.weather_for(_lighting.day_count, _lighting.hour)
+	if target != current_weather or instant:
+		set_weather(target, instant)
+
+
+func mark_forecast_block_synced() -> void:
+	if _lighting == null or forecast == null:
+		return
+	_last_forecast_day = forecast.effective_day_for(_lighting.day_count, _lighting.hour)
+	_last_forecast_block = WeatherForecast.block_for_hour(_lighting.hour)
 
 
 func set_weather(kind: WeatherKind, instant: bool = false) -> void:
@@ -62,16 +96,26 @@ func get_weather_id() -> StringName:
 
 func _process(delta: float) -> void:
 	if auto_cycle:
-		_next_change_timer -= delta
-		if _next_change_timer <= 0.0:
-			_next_change_timer = _rng.randf_range(180.0, 360.0)
-			var roll: float = _rng.randf()
-			if roll < 0.50:
-				set_weather(WeatherKind.CLEAR, false)
-			elif roll < 0.78:
-				set_weather(WeatherKind.CLOUDY, false)
-			else:
-				set_weather(WeatherKind.RAIN, false)
+		if _lighting != null and forecast != null:
+			var eff_day: int = forecast.effective_day_for(_lighting.day_count, _lighting.hour)
+			var block: int = WeatherForecast.block_for_hour(_lighting.hour)
+			if eff_day != _last_forecast_day or block != _last_forecast_block:
+				_last_forecast_day = eff_day
+				_last_forecast_block = block
+				var target: WeatherKind = forecast.weather_for(_lighting.day_count, _lighting.hour)
+				if target != current_weather:
+					set_weather(target, false)
+		else:
+			_next_change_timer -= delta
+			if _next_change_timer <= 0.0:
+				_next_change_timer = _rng.randf_range(180.0, 360.0)
+				var roll: float = _rng.randf()
+				if roll < 0.50:
+					set_weather(WeatherKind.CLEAR, false)
+				elif roll < 0.78:
+					set_weather(WeatherKind.CLOUDY, false)
+				else:
+					set_weather(WeatherKind.RAIN, false)
 
 	var target_rain: float = 1.0 if current_weather == WeatherKind.RAIN else 0.0
 	rain_intensity = move_toward(rain_intensity, target_rain, delta * 0.45)

@@ -38,19 +38,31 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func open_market() -> void:
-	_show("Recepção & Cantina do Camping", "Saldo: $ %d · Mochila: %d/%d" % [
+	var day_num: int = _village.get_current_day()
+	var is_fair: bool = CampingSchedule.is_cantina_market_day(day_num)
+	var subtitle: String = "Saldo: $ %d · Mochila: %d/%d" % [
 		_player.needs.money, _player.inventory.total_units(), _player.inventory.max_units
-	])
+	]
+	if is_fair:
+		subtitle = "★ FEIRINHA DA CANTINA (-20% hoje!)\n" + subtitle
+	_show("Recepção & Cantina do Camping", subtitle)
+	_subtitle_label.modulate = Color(1.0, 0.90, 0.48) if is_fair else Color(0.84, 0.82, 0.78)
 	for item: ItemData in _village.shop.catalog:
 		var have: int = _player.inventory.get_count(item.item_id)
+		var eff_price: int = _village.get_item_effective_price(item)
 		var is_igloo: bool = item.item_id == &"tent_igloo"
 		var can: bool = (
-			_player.needs.money >= item.price
+			_player.needs.money >= eff_price
 			and (have == 0 if is_igloo else _player.inventory.free_units() >= 1)
 		)
 		var iid: StringName = item.item_id
 		var suffix: String = " (Já adquirida)" if (is_igloo and have > 0) else " (na mochila: %d)" % have
-		_add_button("%s — $ %d%s" % [item.display_name, item.price, suffix], func() -> void:
+		var price_txt: String = (
+			"$ %d (era $ %d)" % [eff_price, item.price]
+			if eff_price < item.price
+			else "$ %d" % eff_price
+		)
+		_add_button("%s — %s%s" % [item.display_name, price_txt, suffix], func() -> void:
 			_village.buy_shop_item(iid)
 			open_market()
 		, can)
@@ -63,7 +75,9 @@ func open_job_board() -> void:
 		if _village.job_board.active_job != null
 		else "Escolha um bico local para ganhar dinheiro no camping"
 	)
-	_show("Mural do Camping", active_txt)
+	var sched_banner: String = CampingSchedule.get_next_event_banner(_village.get_current_day())
+	var subtitle: String = "%s\n%s" % [active_txt, sched_banner] if not sched_banner.is_empty() else active_txt
+	_show("Mural do Camping", subtitle)
 	var tier: int = _village.get_max_vehicle_tier()
 	for job: JobData in _village.job_board.jobs:
 		var locked: bool = tier < job.min_vehicle_tier
@@ -79,6 +93,56 @@ func open_job_board() -> void:
 			_village.job_board.cancel_active_job()
 			open_job_board()
 		, true)
+	_add_button("Fechar", close_menu, true)
+
+
+func open_exit_gate() -> void:
+	var st: Dictionary = _village.get_exit_gate_status()
+	var completed: bool = bool(st.get("completed", false))
+	var subtitle: String = (
+		"★ Pronto para a Estrada! (Fase 2: Hub da Vila em desenvolvimento)"
+		if completed
+		else "Meta da Fase 1 no Recanto do Pinhal para pegar a estrada rumo ao Hub da Vila:"
+	)
+	_show("Portão de Saída · Estrada para a Vila", subtitle)
+	_subtitle_label.modulate = Color(1.0, 0.90, 0.46) if completed else Color(0.84, 0.82, 0.78)
+
+	var econ_ok: bool = bool(st.get("channel_or_money_ok", false))
+	var spots_ok: bool = bool(st.get("spots_ok", false))
+	var nights_ok: bool = bool(st.get("nights_ok", false))
+
+	_add_info_row(
+		"%s VibeTube ou Reserva: %d/%d inscritos  OU  $ %d/$ %d" % [
+			"✔" if econ_ok else "○",
+			int(st.get("subscribers", 0)),
+			int(st.get("target_subscribers", NomadJournal.PHASE1_TARGET_SUBSCRIBERS)),
+			int(st.get("money", 0)),
+			int(st.get("target_money", NomadJournal.PHASE1_TARGET_MONEY)),
+		],
+		econ_ok
+	)
+	_add_info_row(
+		"%s Pontos Cênicos descobertos: %d/%d" % [
+			"✔" if spots_ok else "○",
+			int(st.get("spots_discovered", 0)),
+			int(st.get("target_spots", NomadJournal.PHASE1_TARGET_SPOTS)),
+		],
+		spots_ok
+	)
+	_add_info_row(
+		"%s Noites acampado no vale: %d/%d" % [
+			"✔" if nights_ok else "○",
+			int(st.get("nights_slept", 0)),
+			int(st.get("target_nights", NomadJournal.PHASE1_TARGET_NIGHTS)),
+		],
+		nights_ok
+	)
+	_add_info_row(
+		"Selo 'Pronto para a Estrada!' desbloqueado no seu Diário!"
+		if completed
+		else "Dica: explore os mirantes/riacho, acampe nos lotes e publique vlogs no VibeTube.",
+		completed
+	)
 	_add_button("Fechar", close_menu, true)
 
 
@@ -130,6 +194,8 @@ func _on_open_station_ui(station_id: StringName) -> void:
 			open_car_dealer()
 		&"fuel_pump":
 			open_fuel_pump()
+		&"exit_gate":
+			open_exit_gate()
 
 
 func _on_status_message(text: String) -> void:
@@ -140,6 +206,7 @@ func _on_status_message(text: String) -> void:
 func _show(title: String, subtitle: String) -> void:
 	_title_label.text = title
 	_subtitle_label.text = subtitle
+	_subtitle_label.modulate = Color(0.84, 0.82, 0.78)
 	for child: Node in _list_box.get_children():
 		child.queue_free()
 	_panel.visible = true
@@ -147,6 +214,15 @@ func _show(title: String, subtitle: String) -> void:
 		_player.set_ui_menu_open(&"village", true)
 	elif DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _add_info_row(text: String, done: bool) -> void:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.modulate = Color(0.64, 0.94, 0.66) if done else Color(0.92, 0.90, 0.86)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_list_box.add_child(lbl)
 
 
 func _add_button(text: String, cb: Callable, enabled: bool) -> void:
@@ -169,10 +245,13 @@ func _build_ui() -> void:
 	_panel.anchor_right = 0.5
 	_panel.anchor_top = 0.5
 	_panel.anchor_bottom = 0.5
-	_panel.offset_left = -220.0
-	_panel.offset_right = 220.0
-	_panel.offset_top = -175.0
-	_panel.offset_bottom = 175.0
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_panel.offset_left = 0.0
+	_panel.offset_right = 0.0
+	_panel.offset_top = 0.0
+	_panel.offset_bottom = 0.0
+	_panel.custom_minimum_size = Vector2(490.0, 0.0)
 	_panel.visible = false
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color(0.11, 0.10, 0.09, 0.90)

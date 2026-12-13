@@ -9,6 +9,7 @@ static var _footstep_cache: Dictionary[StringName, AudioStreamRandomizer] = {}
 static var _tire_cache: Dictionary[StringName, AudioStreamWAV] = {}
 static var _bike_bell_cache: AudioStreamWAV = null
 static var _hop_land_cache: AudioStreamWAV = null
+static var _journal_chime_cache: AudioStreamWAV = null
 
 
 ## Resolve categoria sonora da superfície sob o jogador/bicicleta (&"wood", &"grass", &"forest", &"gravel").
@@ -121,6 +122,26 @@ static func get_hop_land_stream() -> AudioStreamWAV:
 		vals[i] = clampf((thud + lp * 0.38) * env * 0.55, -0.85, 0.85)
 	_hop_land_cache = _pack_16bit_wav(vals, false)
 	return _hop_land_cache
+
+
+## Carrilhão suave e acolhedor para desbloqueio de selos no Diário do Nômade (barramento UI).
+static func get_journal_chime_stream() -> AudioStreamWAV:
+	if _journal_chime_cache != null:
+		return _journal_chime_cache
+	var duration: float = 0.55
+	var samples: int = int(duration * MIX_RATE)
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	for i: int in samples:
+		var t: float = float(i) / float(MIX_RATE)
+		var env1: float = sin(minf(t / 0.015, 1.0) * PI * 0.5) * exp(-t * 8.5)
+		var t2: float = maxf(t - 0.11, 0.0)
+		var env2: float = (sin(minf(t2 / 0.015, 1.0) * PI * 0.5) * exp(-t2 * 7.2)) if t >= 0.11 else 0.0
+		var note1: float = (sin(t * TAU * 784.0) * 0.72 + sin(t * TAU * 1568.0) * 0.22) * env1
+		var note2: float = (sin(t2 * TAU * 1174.66) * 0.74 + sin(t2 * TAU * 2349.32) * 0.20) * env2
+		vals[i] = clampf((note1 + note2) * 0.24, -0.75, 0.75)
+	_journal_chime_cache = _pack_16bit_wav(vals, false)
+	return _journal_chime_cache
 
 
 static func get_wind_loop() -> AudioStreamWAV:

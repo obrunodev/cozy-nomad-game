@@ -66,11 +66,12 @@ $tabela = [ordered]@{
     "drive"    = @("--path", ".", "--", "--drive-test") + $fotosArg
     "camp"     = @("--path", ".", "--", "--camp-test") + $fotosArg
     "lighting" = @("--path", ".", "--", "--lighting-test") + $fotosArg
-    "sound"    = @("--path", ".", "--", "--sound-test")
-    "vibetube" = @("--path", ".", "--", "--vibetube-test") + $fotosArg
-    "bench"    = @("--path", ".", "--", "--bench")
+    "sound"       = @("--path", ".", "--", "--sound-test")
+    "vibetube"    = @("--path", ".", "--", "--vibetube-test") + $fotosArg
+    "progression" = @("--path", ".", "--", "--progression-test") + $fotosArg
+    "bench"       = @("--path", ".", "--", "--bench")
 }
-$listaTodos = @("smoke", "save", "map", "gallery", "drive", "camp", "lighting", "sound", "vibetube", "bench")
+$listaTodos = @("smoke", "save", "map", "gallery", "drive", "camp", "lighting", "sound", "vibetube", "progression", "bench")
 
 $pedidos = @()
 foreach ($m in $Modos) {

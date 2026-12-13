@@ -22,6 +22,7 @@ var weather: WeatherSystem = null
 var ambience: AmbienceDirector = null
 var village_manager: VillageManager = null
 var clip_capture: ClipCapture = null
+var journal: NomadJournal = NomadJournal.new()
 
 var hud: GameHUD = null
 var camp_ui: CampUI = null
@@ -30,6 +31,20 @@ var vibetube_ui: VibeTubeUI = null
 var pause_menu_ui: PauseMenuUI = null
 
 var _initialized: bool = false
+var _last_announced_day: int = 1
+var _spot_check_accum: float = 0.0
+var _journal_sfx_player: AudioStreamPlayer = null
+
+
+func _exit_tree() -> void:
+	if Events.vehicle_purchased.is_connected(_on_vehicle_purchased):
+		Events.vehicle_purchased.disconnect(_on_vehicle_purchased)
+	if Events.clip_captured.is_connected(_on_clip_captured_journal):
+		Events.clip_captured.disconnect(_on_clip_captured_journal)
+	if Events.rare_night_event_triggered.is_connected(_on_rare_night_event_journal):
+		Events.rare_night_event_triggered.disconnect(_on_rare_night_event_journal)
+	if Events.journal_entry_unlocked.is_connected(_on_journal_entry_unlocked):
+		Events.journal_entry_unlocked.disconnect(_on_journal_entry_unlocked)
 
 
 func build_session(load_existing_save: bool = false, save_path: String = SaveSystem.DEFAULT_SAVE_PATH) -> void:
@@ -79,6 +94,7 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	weather.name = "WeatherSystem"
 	add_child(weather)
 	weather.setup(lighting, player, player)
+	hud.set_forecast(weather.forecast)
 
 	ambience = AmbienceDirector.new()
 	ambience.name = "AmbienceDirector"
@@ -99,10 +115,14 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	add_child(clip_capture)
 	clip_capture.setup(world, player, camp_manager, lighting, weather, ambience)
 	camp_manager.sleep_completed.connect(_on_day_slept_vibetube)
+	camp_manager.sleep_completed.connect(_on_sleep_completed_progression)
+	camp_manager.recipe_cooked.connect(_on_recipe_cooked_journal)
+
+	village_manager.set_progression_sources(journal, clip_capture.simulator, lighting)
 
 	vibetube_ui = VIBETUBE_UI_SCENE.instantiate() as VibeTubeUI
 	add_child(vibetube_ui)
-	vibetube_ui.setup(clip_capture, player, hud, lighting)
+	vibetube_ui.setup(clip_capture, player, hud, lighting, journal, weather.forecast)
 
 	pause_menu_ui = PAUSE_MENU_UI_SCENE.instantiate() as PauseMenuUI
 	add_child(pause_menu_ui)
@@ -115,22 +135,36 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 		Callable(self, "_load_interactive")
 	)
 
+	_build_journal_sfx()
 	Events.vehicle_purchased.connect(_on_vehicle_purchased)
+	Events.clip_captured.connect(_on_clip_captured_journal)
+	Events.rare_night_event_triggered.connect(_on_rare_night_event_journal)
+	Events.journal_entry_unlocked.connect(_on_journal_entry_unlocked)
+	_last_announced_day = lighting.day_count
 
 	if load_existing_save and FileAccess.file_exists(save_path):
 		var data: Dictionary[String, Variant] = SaveSystem.load_game(save_path)
 		apply_saved_state(data)
 
 
-func _process(_delta: float) -> void:
-	if hud == null:
-		return
-	var fuel_pct: float = old_car.fuel.ratio() * 100.0 if (old_car != null and is_instance_valid(old_car)) else -1.0
-	var job_txt: String = ""
-	if village_manager != null and village_manager.job_board.active_job != null:
-		var j: JobData = village_manager.job_board.active_job
-		job_txt = "%s (%s)" % [j.title, j.target_label]
-	hud.set_extra_status(fuel_pct, job_txt)
+func _process(delta: float) -> void:
+	if hud != null:
+		var fuel_pct: float = old_car.fuel.ratio() * 100.0 if (old_car != null and is_instance_valid(old_car)) else -1.0
+		var job_txt: String = ""
+		if village_manager != null and village_manager.job_board.active_job != null:
+			var j: JobData = village_manager.job_board.active_job
+			job_txt = "%s (%s)" % [j.title, j.target_label]
+		hud.set_extra_status(fuel_pct, job_txt)
+
+	if lighting != null and lighting.day_count > _last_announced_day and lighting.hour >= 6.0:
+		_last_announced_day = lighting.day_count
+		var ev_id: StringName = CampingSchedule.get_event_for_day(_last_announced_day)
+		Events.day_started.emit(_last_announced_day, ev_id)
+
+	_spot_check_accum += delta
+	if _spot_check_accum >= 0.4:
+		_spot_check_accum = 0.0
+		_check_scenic_spot_discovery()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -196,6 +230,7 @@ func serialize_session() -> Dictionary[String, Variant]:
 		"day": lighting.day_count,
 		"hour": lighting.hour,
 		"weather": String(weather.get_weather_id()),
+		"forecast_seed": weather.forecast.base_seed if weather.forecast != null else WeatherForecast.DEFAULT_SEED,
 		"money": player.needs.money,
 		"needs": {
 			"hunger": player.needs.hunger,
@@ -222,13 +257,24 @@ func serialize_session() -> Dictionary[String, Variant]:
 		"camp": camp_dict,
 		"jobs": village_manager.job_board.to_dict(),
 		"vibetube": clip_capture.simulator.to_dict(),
+		"journal": journal.to_dict(),
 	}
 	return state
 
 
 func apply_saved_state(state: Dictionary[String, Variant]) -> void:
+	var fseed: int = maxi(1, int(state.get("forecast_seed", WeatherForecast.DEFAULT_SEED)))
+	weather.set_forecast_seed(fseed)
 	lighting.set_time(int(state.get("day", 1)), float(state.get("hour", 8.0)))
 	weather.set_weather_by_id(StringName(String(state.get("weather", "clear"))), true)
+	weather.mark_forecast_block_synced()
+	_last_announced_day = lighting.day_count
+
+	var raw_journal: Variant = state.get("journal", {})
+	if raw_journal is Dictionary:
+		journal.from_dict(raw_journal as Dictionary)
+	else:
+		journal.clear()
 
 	var raw_needs: Variant = state.get("needs", {})
 	if raw_needs is Dictionary:
@@ -307,6 +353,109 @@ func _on_day_slept_vibetube(_new_day: int, _wake_hour: float) -> void:
 	var paid: int = clip_capture.simulator.process_daily_payout(player.needs)
 	if paid > 0 and hud != null:
 		hud.show_toast("VibeTube creditou +$ %d hoje!" % paid, 3.5)
+
+
+func _on_sleep_completed_progression(new_day: int, _wake_hour: float) -> void:
+	if weather != null:
+		weather.sync_to_forecast(true)
+	journal.record_night_slept()
+
+	var sleep_pos: Vector3 = player.global_position
+	if camp_manager.current_shelter != null and is_instance_valid(camp_manager.current_shelter):
+		sleep_pos = camp_manager.current_shelter.global_position
+	elif camp_manager.active_tent != null and is_instance_valid(camp_manager.active_tent):
+		sleep_pos = camp_manager.active_tent.global_position
+
+	if world != null and world.layout != null:
+		var lot: Dictionary = world.layout.get_camp_lot_at(sleep_pos.x, sleep_pos.z)
+		if not lot.is_empty():
+			var lot_id: StringName = lot["id"] as StringName
+			var lot_name: String = String(lot.get("name", NomadJournal.get_lot_name(lot_id)))
+			if journal.record_lot_slept(lot_id):
+				Events.journal_entry_unlocked.emit(&"lot", lot_id, lot_name)
+
+	_last_announced_day = new_day
+	var ev_id: StringName = CampingSchedule.get_event_for_day(new_day)
+	Events.day_started.emit(new_day, ev_id)
+	if not ev_id.is_empty() and hud != null:
+		hud.show_toast("Dia %d: %s!" % [new_day, CampingSchedule.get_event_title(ev_id)], 3.8)
+
+
+func _on_clip_captured_journal(clip_id: StringName, _score: float) -> void:
+	if clip_capture == null:
+		return
+	var found_clip: ClipData = null
+	var all_clips: Array[ClipData] = clip_capture.simulator.clips
+	for idx: int in range(all_clips.size() - 1, -1, -1):
+		if all_clips[idx].clip_id == clip_id:
+			found_clip = all_clips[idx]
+			break
+	if found_clip == null:
+		return
+
+	if not found_clip.scenic_spot_id.is_empty():
+		var sid: StringName = found_clip.scenic_spot_id
+		var sname: String = NomadJournal.get_scenic_spot_name(sid)
+		if journal.discover_spot(sid):
+			Events.journal_entry_unlocked.emit(&"scenic_discovery", sid, sname)
+
+		var is_night: bool = found_clip.tags.has(&"night_vibe") or (lighting != null and lighting.is_night())
+		var is_rain: bool = found_clip.tags.has(&"rain") or (weather != null and weather.current_weather == WeatherSystem.WeatherKind.RAIN)
+		var is_clear: bool = (not is_night) and (not is_rain) and (weather == null or weather.current_weather == WeatherSystem.WeatherKind.CLEAR)
+
+		if is_clear and journal.record_spot_condition(sid, &"clear"):
+			Events.journal_entry_unlocked.emit(&"scenic_condition", sid, "%s (Sol)" % sname)
+		if is_rain and journal.record_spot_condition(sid, &"rain"):
+			Events.journal_entry_unlocked.emit(&"scenic_condition", sid, "%s (Chuva)" % sname)
+		if is_night and journal.record_spot_condition(sid, &"night"):
+			Events.journal_entry_unlocked.emit(&"scenic_condition", sid, "%s (Noite)" % sname)
+
+	for sound_id: StringName in NomadJournal.NIGHT_SOUND_IDS:
+		if found_clip.tags.has(sound_id) and journal.record_night_sound(sound_id):
+			Events.journal_entry_unlocked.emit(&"night_sound", sound_id, NomadJournal.get_night_sound_name(sound_id))
+
+
+func _on_rare_night_event_journal(event_id: StringName, _world_pos: Vector3) -> void:
+	if player == null or camp_manager == null:
+		return
+	var in_shelter: bool = (
+		player.current_state == PlayerController.PlayerState.CAMP_SHELTER
+		or camp_manager.current_shelter != null
+		or camp_manager.listening_in_shelter
+	)
+	if in_shelter and journal.record_night_sound(event_id):
+		Events.journal_entry_unlocked.emit(&"night_sound", event_id, NomadJournal.get_night_sound_name(event_id))
+
+
+func _on_recipe_cooked_journal(recipe_id: StringName) -> void:
+	if journal.record_recipe_cooked(recipe_id):
+		Events.journal_entry_unlocked.emit(&"recipe", recipe_id, NomadJournal.get_recipe_name(recipe_id))
+
+
+func _on_journal_entry_unlocked(_category: StringName, _entry_id: StringName, display_name: String) -> void:
+	if hud != null:
+		hud.show_toast("✦ Novo selo no Diário: %s!" % display_name, 3.6)
+	if _journal_sfx_player != null:
+		_journal_sfx_player.play()
+
+
+func _check_scenic_spot_discovery() -> void:
+	if world == null or player == null or not is_instance_valid(player):
+		return
+	var pos: Vector3 = player.global_position
+	for spot: ScenicSpot in world.scenic_nodes:
+		if pos.distance_to(spot.global_position) <= spot.spot_radius:
+			if journal.discover_spot(spot.spot_id):
+				Events.journal_entry_unlocked.emit(&"scenic_discovery", spot.spot_id, spot.display_name)
+
+
+func _build_journal_sfx() -> void:
+	_journal_sfx_player = AudioStreamPlayer.new()
+	_journal_sfx_player.name = "JournalUnlockSFX"
+	_journal_sfx_player.bus = &"UI"
+	_journal_sfx_player.stream = ProceduralAudioBank.get_journal_chime_stream()
+	_journal_sfx_player.volume_db = -4.0
+	add_child(_journal_sfx_player)
 
 
 func _save_interactive() -> void:

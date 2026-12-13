@@ -6,6 +6,7 @@ func run() -> void:
 	_test_atomic_save_and_backup()
 	_test_corruption_recovery_from_backup()
 	_test_defensive_read_and_migration()
+	_test_journal_and_forecast_persistence_and_legacy_compat()
 	_test_isolated_game_settings()
 	finish()
 
@@ -104,6 +105,61 @@ func _test_defensive_read_and_migration() -> void:
 	var needs: Dictionary = needs_var if needs_var is Dictionary else {}
 	check_near(float(needs.get("hunger", -1.0)), 100.0, 0.001, "Fome com tipo inválido deve voltar ao padrão 100")
 	check_near(float(needs.get("energy", -1.0)), 100.0, 0.001, "Energia acima de 100 deve ser limitada a 100")
+
+
+func _test_journal_and_forecast_persistence_and_legacy_compat() -> void:
+	var save_path: String = temp_user_path("test_save_journal", "json")
+	var j := NomadJournal.new()
+	j.discover_spot(&"poco_da_nascente")
+	j.record_spot_condition(&"poco_da_nascente", &"clear")
+	j.record_spot_condition(&"poco_da_nascente", &"rain")
+	j.record_night_sound(&"owl_call")
+	j.record_recipe_cooked(&"hot_ramen", true)
+	j.record_lot_slept(&"lote_01")
+	j.record_night_slept()
+	j.record_night_slept()
+	j.record_milestone(NomadJournal.PHASE1_GOAL_MILESTONE_ID)
+
+	var state: Dictionary[String, Variant] = SaveSystem.create_default_state()
+	state["forecast_seed"] = 987654
+	state["journal"] = j.to_dict()
+	check(SaveSystem.save_game(state, save_path) == OK, "Gravação com journal e forecast_seed retorna OK")
+
+	var loaded: Dictionary[String, Variant] = SaveSystem.load_game(save_path)
+	check(int(loaded.get("forecast_seed", 0)) == 987654, "forecast_seed preservado no SaveSystem")
+	var raw_j: Variant = loaded.get("journal", {})
+	check(raw_j is Dictionary, "Chave journal preservada como Dictionary no SaveSystem")
+
+	var j_restored := NomadJournal.new()
+	j_restored.from_dict(raw_j as Dictionary)
+	check(j_restored.is_spot_discovered(&"poco_da_nascente"), "Spot descoberto restaurado do save")
+	check(
+		j_restored.has_spot_condition(&"poco_da_nascente", &"clear")
+		and j_restored.has_spot_condition(&"poco_da_nascente", &"rain"),
+		"Condições aninhadas do spot restauradas do JSON"
+	)
+	check(j_restored.night_sounds_heard.has(&"owl_call"), "Som noturno raro restaurado do save")
+	check(
+		j_restored.recipes_cooked.has(&"hot_ramen") and j_restored.recipes_mastered.has(&"hot_ramen"),
+		"Receita cozinhada e caprichada restauradas do save"
+	)
+	check(j_restored.lots_slept.has(&"lote_01"), "Lote dormido restaurado do save")
+	check(j_restored.nights_slept == 2, "Contagem de noites dormidas restaurada do save")
+	check(j_restored.milestones.has(NomadJournal.PHASE1_GOAL_MILESTONE_ID), "Selo de meta restaurado do save")
+
+	# Retrocompatibilidade: save antigo (Issue #9/#10) sem 'journal' nem 'forecast_seed'
+	var legacy_path: String = temp_user_path("test_save_legacy_v1", "json")
+	var legacy_file: FileAccess = FileAccess.open(legacy_path, FileAccess.WRITE)
+	check(legacy_file != null, "Criar save legado sem journal/forecast_seed")
+	if legacy_file != null:
+		legacy_file.store_string('{"version": 1, "day": 4, "hour": 14.5, "weather": "cloudy", "money": 150}')
+		legacy_file.close()
+	var legacy_loaded: Dictionary[String, Variant] = SaveSystem.load_game(legacy_path)
+	check(int(legacy_loaded.get("day", 0)) == 4, "Save legado sem journal carrega dia normalmente")
+	check(not legacy_loaded.has("journal"), "Save legado sem journal não injeta lixo")
+	var j_legacy := NomadJournal.new()
+	j_legacy.from_dict(legacy_loaded.get("journal", {}) as Dictionary)
+	check_near(j_legacy.completion_ratio(), 0.0, 0.0001, "Journal inicializa zerado ao carregar save legado")
 
 
 func _test_isolated_game_settings() -> void:

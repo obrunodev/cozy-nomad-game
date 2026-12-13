@@ -16,7 +16,21 @@ var old_car_owned: bool = false
 var _world: ValleyWorld = null
 var _player: PlayerController = null
 var _hud: GameHUD = null
+var _lighting: WorldLighting = null
+var _journal: NomadJournal = null
+var _vibetube: VibeTubeSimulator = null
+var _current_day: int = 1
 var _job_beacon: MeshInstance3D = null
+
+
+func _ready() -> void:
+	if not Events.time_changed.is_connected(_on_time_changed):
+		Events.time_changed.connect(_on_time_changed)
+
+
+func _exit_tree() -> void:
+	if Events.time_changed.is_connected(_on_time_changed):
+		Events.time_changed.disconnect(_on_time_changed)
 
 
 func setup(world: ValleyWorld, player: PlayerController, hud: GameHUD = null) -> void:
@@ -30,6 +44,37 @@ func setup(world: ValleyWorld, player: PlayerController, hud: GameHUD = null) ->
 	_build_job_beacon()
 
 
+func set_progression_sources(
+	journal: NomadJournal, vibetube: VibeTubeSimulator, lighting: WorldLighting = null
+) -> void:
+	_journal = journal
+	_vibetube = vibetube
+	_lighting = lighting
+	if _lighting != null:
+		_current_day = _lighting.day_count
+
+
+func get_current_day() -> int:
+	return _lighting.day_count if _lighting != null else _current_day
+
+
+func get_shop_price_multiplier() -> float:
+	return CampingSchedule.get_price_multiplier(get_current_day())
+
+
+func get_item_effective_price(item: ItemData) -> int:
+	return shop.get_effective_price(item, get_shop_price_multiplier())
+
+
+func get_exit_gate_status() -> Dictionary:
+	var subs: int = _vibetube.subscribers if _vibetube != null else 0
+	var money: int = _player.needs.money if _player != null else 0
+	if _journal != null:
+		return _journal.evaluate_phase1_goal(subs, money)
+	var fallback := NomadJournal.new()
+	return fallback.evaluate_phase1_goal(subs, money)
+
+
 func get_max_vehicle_tier() -> int:
 	return 1 if old_car_owned else 0
 
@@ -40,9 +85,11 @@ func buy_shop_item(item_id: StringName) -> bool:
 	var item: ItemData = shop.get_item(item_id)
 	if item == null:
 		return false
-	var ok: bool = shop.buy_item(item_id, _player.inventory, _player.needs)
+	var mult: float = get_shop_price_multiplier()
+	var cost: int = shop.get_effective_price(item, mult)
+	var ok: bool = shop.buy_item(item_id, _player.inventory, _player.needs, mult)
 	if ok:
-		status_message.emit("Comprou %s (-$ %d)" % [item.display_name, item.price])
+		status_message.emit("Comprou %s (-$ %d)" % [item.display_name, cost])
 	else:
 		status_message.emit("Sem dinheiro suficiente ou mochila cheia.")
 	return ok
@@ -106,11 +153,23 @@ func _on_station_activated(station_id: StringName, _actor: Node) -> void:
 		status_message.emit("Banho rápido e água fresca na pia coletiva! (+Conforto)")
 		return
 	if station_id == &"exit_gate":
-		status_message.emit("Portão de saída: o Hub da Vila (carros, roupas e upgrades) chegará na próxima etapa!")
+		var gate_status: Dictionary = get_exit_gate_status()
+		if bool(gate_status.get("completed", false)) and _journal != null:
+			if _journal.record_milestone(NomadJournal.PHASE1_GOAL_MILESTONE_ID):
+				Events.journal_entry_unlocked.emit(
+					&"milestone",
+					NomadJournal.PHASE1_GOAL_MILESTONE_ID,
+					"Pronto para a Estrada!"
+				)
+		open_station_ui.emit(&"exit_gate")
 		return
 	if station_id == &"fuel_pump":
 		refuel_requested.emit()
 	open_station_ui.emit(station_id)
+
+
+func _on_time_changed(day: int, _hour: float) -> void:
+	_current_day = maxi(1, day)
 
 
 func _build_job_beacon() -> void:
