@@ -3,11 +3,15 @@ extends Node
 
 const TOOLS_DIR: String = "res://scripts/tools"
 const VALLEY_WORLD_SCENE: PackedScene = preload("res://scenes/world/valley_world.tscn")
+const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
+const BICYCLE_SCENE: PackedScene = preload("res://scenes/vehicles/bicycle.tscn")
+const HUD_SCENE: PackedScene = preload("res://scenes/ui/game_hud.tscn")
 const TEST_ROUTES: Dictionary[String, String] = {
 	"--smoke-test": "res://scripts/tools/smoke_test.gd",
 	"--save-test": "res://scripts/tools/save_test.gd",
 	"--map-test": "res://scripts/tools/map_test.gd",
 	"--gallery": "res://scripts/tools/asset_gallery.gd",
+	"--drive-test": "res://scripts/tools/drive_test.gd",
 }
 
 
@@ -23,19 +27,30 @@ func _ready() -> void:
 			return
 
 	if DisplayServer.get_name() != "headless":
-		call_deferred("_boot_interactive_preview")
+		call_deferred("_boot_interactive_game")
 
 
-func _boot_interactive_preview() -> void:
+func _boot_interactive_game() -> void:
 	var world: ValleyWorld = VALLEY_WORLD_SCENE.instantiate() as ValleyWorld
 	add_child(world)
-	var cam := Camera3D.new()
-	cam.name = "PreviewCamera"
-	cam.far = 1400.0
-	cam.position = Vector3(-42.0, 22.0, 96.0)
-	add_child(cam)
-	cam.look_at(Vector3(10.0, 8.0, 35.0), Vector3.UP)
-	cam.current = true
+
+	var player: PlayerController = PLAYER_SCENE.instantiate() as PlayerController
+	add_child(player)
+	player.setup(world.get_surface_mask())
+	var spawn_x: float = ValleyLayout.VILLAGE_CENTER.x + 28.0
+	var spawn_z: float = ValleyLayout.VILLAGE_CENTER.y
+	player.teleport_to(Vector3(spawn_x, world.height_at(spawn_x, spawn_z) + 0.08, spawn_z), -PI * 0.5)
+	player.activate_camera()
+
+	var bike: BicycleController = BICYCLE_SCENE.instantiate() as BicycleController
+	add_child(bike)
+	bike.global_position = Vector3(spawn_x + 3.5, world.height_at(spawn_x + 3.5, spawn_z) + 0.05, spawn_z)
+	bike.global_rotation = Vector3(0.0, -PI * 0.5, 0.0)
+	bike.reset_physics_interpolation()
+
+	var hud: GameHUD = HUD_SCENE.instantiate() as GameHUD
+	add_child(hud)
+	hud.setup(player)
 
 
 func _run_check_tools() -> void:

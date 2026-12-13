@@ -1,0 +1,291 @@
+class_name GameHUD
+extends CanvasLayer
+## HUD enxuta e acolhedora exibindo necessidades, dinheiro, modo/câmera e prompt de interação.
+## Contém apenas apresentação (nenhuma regra de gameplay aqui).
+
+var _player: PlayerController = null
+var _hunger_bar: ProgressBar = null
+var _energy_bar: ProgressBar = null
+var _comfort_bar: ProgressBar = null
+var _money_label: Label = null
+var _status_label: Label = null
+var _time_label: Label = null
+var _signal_label: Label = null
+var _prompt_panel: PanelContainer = null
+var _prompt_label: Label = null
+var _toast_label: Label = null
+var _toast_timer: float = 0.0
+
+var _day_number: int = 1
+var _hour_value: float = 8.0
+var _weather_name: String = "Limpo"
+var _has_signal: bool = false
+
+
+func _ready() -> void:
+	_build_layout()
+	Events.time_changed.connect(_on_time_changed)
+	Events.weather_changed.connect(_on_weather_changed)
+
+
+func setup(player: PlayerController) -> void:
+	_player = player
+	_refresh_immediately()
+
+
+func set_signal_available(available: bool) -> void:
+	_has_signal = available
+
+
+func show_toast(message: String, duration: float = 3.0) -> void:
+	if _toast_label == null:
+		return
+	_toast_label.text = message
+	_toast_label.visible = true
+	_toast_timer = duration
+
+
+func _process(delta: float) -> void:
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0 and _toast_label != null:
+			_toast_label.visible = false
+	_refresh_immediately()
+
+
+func _refresh_immediately() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var needs: NeedsSimulator = _player.needs
+	if _hunger_bar != null:
+		_hunger_bar.value = needs.hunger
+	if _energy_bar != null:
+		_energy_bar.value = needs.energy
+	if _comfort_bar != null:
+		_comfort_bar.value = needs.comfort
+	if _money_label != null:
+		_money_label.text = "$ %d" % needs.money
+	if _status_label != null:
+		var view_txt: String = "3ª pessoa" if _player.is_third_person else "1ª pessoa"
+		_status_label.text = "%s · %s" % [_player.get_state_label(), view_txt]
+	if _time_label != null:
+		var hh: int = int(floorf(_hour_value)) % 24
+		var mm: int = int(floorf((_hour_value - floorf(_hour_value)) * 60.0)) % 60
+		_time_label.text = "Dia %d · %02d:%02d · %s" % [_day_number, hh, mm, _weather_name]
+	if _signal_label != null:
+		_signal_label.text = "Sinal: Forte" if _has_signal else "Sinal: Sem rede"
+		_signal_label.modulate = Color(0.58, 0.90, 0.62) if _has_signal else Color(0.76, 0.72, 0.68)
+
+	var prompt_text: String = ""
+	if _player.current_state == PlayerController.PlayerState.RIDING_BIKE:
+		prompt_text = "[E] Desmontar da bicicleta"
+	elif _player.current_state == PlayerController.PlayerState.DRIVING_VEHICLE:
+		prompt_text = "[E] Sair do veículo"
+	elif _player.current_state == PlayerController.PlayerState.ON_FOOT and _player.interaction != null:
+		prompt_text = _player.interaction.current_prompt
+
+	if _prompt_panel != null and _prompt_label != null:
+		_prompt_panel.visible = not prompt_text.is_empty()
+		_prompt_label.text = prompt_text
+
+
+func _on_time_changed(day: int, hour: float) -> void:
+	_day_number = day
+	_hour_value = hour
+
+
+func _on_weather_changed(weather_id: StringName) -> void:
+	match weather_id:
+		&"cloudy":
+			_weather_name = "Neblina"
+		&"rain":
+			_weather_name = "Chuva"
+		_:
+			_weather_name = "Limpo"
+
+
+func _build_layout() -> void:
+	var root := Control.new()
+	root.name = "HUDRoot"
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	# Painel superior esquerdo: Necessidades + Dinheiro
+	var needs_panel := PanelContainer.new()
+	needs_panel.position = Vector2(18.0, 18.0)
+	needs_panel.custom_minimum_size = Vector2(236.0, 0.0)
+	needs_panel.add_theme_stylebox_override("panel", _make_panel_style())
+	needs_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(needs_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	needs_panel.add_child(vbox)
+
+	var header_row := HBoxContainer.new()
+	vbox.add_child(header_row)
+
+	var title := Label.new()
+	title.text = "COZY NOMAD"
+	title.add_theme_font_size_override("font_size", 13)
+	title.modulate = Color(0.96, 0.86, 0.68)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_row.add_child(title)
+
+	_money_label = Label.new()
+	_money_label.text = "$ 60"
+	_money_label.add_theme_font_size_override("font_size", 15)
+	_money_label.modulate = Color(0.66, 0.94, 0.62)
+	header_row.add_child(_money_label)
+
+	_hunger_bar = _add_stat_bar(vbox, "Fome", Color(0.90, 0.56, 0.28))
+	_energy_bar = _add_stat_bar(vbox, "Energia", Color(0.42, 0.76, 0.92))
+	_comfort_bar = _add_stat_bar(vbox, "Conforto", Color(0.56, 0.84, 0.52))
+
+	_status_label = Label.new()
+	_status_label.text = "A pé · 1ª pessoa"
+	_status_label.add_theme_font_size_override("font_size", 12)
+	_status_label.modulate = Color(0.84, 0.82, 0.78)
+	vbox.add_child(_status_label)
+
+	# Painel superior direito: Relógio, Clima e Sinal VibeTube
+	var top_right := PanelContainer.new()
+	top_right.anchor_left = 1.0
+	top_right.anchor_right = 1.0
+	top_right.offset_left = -268.0
+	top_right.offset_right = -18.0
+	top_right.offset_top = 18.0
+	top_right.add_theme_stylebox_override("panel", _make_panel_style())
+	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top_right)
+
+	var tr_box := VBoxContainer.new()
+	tr_box.add_theme_constant_override("separation", 3)
+	top_right.add_child(tr_box)
+
+	_time_label = Label.new()
+	_time_label.text = "Dia 1 · 08:00 · Limpo"
+	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_time_label.add_theme_font_size_override("font_size", 14)
+	_time_label.modulate = Color(0.96, 0.94, 0.88)
+	tr_box.add_child(_time_label)
+
+	_signal_label = Label.new()
+	_signal_label.text = "Sinal: Sem rede"
+	_signal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_signal_label.add_theme_font_size_override("font_size", 12)
+	tr_box.add_child(_signal_label)
+
+	# Ponto discreto central (retícula)
+	var dot := ColorRect.new()
+	dot.color = Color(1.0, 0.98, 0.92, 0.72)
+	dot.custom_minimum_size = Vector2(4.0, 4.0)
+	dot.anchor_left = 0.5
+	dot.anchor_right = 0.5
+	dot.anchor_top = 0.5
+	dot.anchor_bottom = 0.5
+	dot.offset_left = -2.0
+	dot.offset_right = 2.0
+	dot.offset_top = -2.0
+	dot.offset_bottom = 2.0
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(dot)
+
+	# Prompt de interação inferior central
+	_prompt_panel = PanelContainer.new()
+	_prompt_panel.anchor_left = 0.5
+	_prompt_panel.anchor_right = 0.5
+	_prompt_panel.anchor_top = 1.0
+	_prompt_panel.anchor_bottom = 1.0
+	_prompt_panel.offset_left = -165.0
+	_prompt_panel.offset_right = 165.0
+	_prompt_panel.offset_top = -98.0
+	_prompt_panel.offset_bottom = -60.0
+	_prompt_panel.add_theme_stylebox_override("panel", _make_panel_style())
+	_prompt_panel.visible = false
+	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_prompt_panel)
+
+	_prompt_label = Label.new()
+	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_prompt_label.add_theme_font_size_override("font_size", 15)
+	_prompt_label.modulate = Color(1.0, 0.95, 0.82)
+	_prompt_panel.add_child(_prompt_label)
+
+	# Mensagem toast superior central
+	_toast_label = Label.new()
+	_toast_label.anchor_left = 0.5
+	_toast_label.anchor_right = 0.5
+	_toast_label.offset_left = -220.0
+	_toast_label.offset_right = 220.0
+	_toast_label.offset_top = 24.0
+	_toast_label.offset_bottom = 52.0
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_size_override("font_size", 15)
+	_toast_label.modulate = Color(1.0, 0.94, 0.72)
+	_toast_label.visible = false
+	root.add_child(_toast_label)
+
+	# Dicas discretas de controles no rodapé
+	var hints := Label.new()
+	hints.text = "WASD Mover · V Câmera (1ª/3ª) · E Interagir · B Acampar · Tab VibeTube"
+	hints.anchor_left = 0.5
+	hints.anchor_right = 0.5
+	hints.anchor_top = 1.0
+	hints.anchor_bottom = 1.0
+	hints.offset_left = -310.0
+	hints.offset_right = 310.0
+	hints.offset_top = -34.0
+	hints.offset_bottom = -12.0
+	hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hints.add_theme_font_size_override("font_size", 12)
+	hints.modulate = Color(0.92, 0.90, 0.85, 0.80)
+	root.add_child(hints)
+
+
+func _add_stat_bar(parent: VBoxContainer, label_text: String, fill_color: Color) -> ProgressBar:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.custom_minimum_size = Vector2(64.0, 0.0)
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.modulate = Color(0.92, 0.90, 0.86)
+	row.add_child(lbl)
+
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.value = 100.0
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(138.0, 12.0)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.18, 0.17, 0.16, 0.9)
+	bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = fill_color
+	fg.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fg)
+	row.add_child(bar)
+	return bar
+
+
+func _make_panel_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.10, 0.09, 0.08, 0.78)
+	style.border_color = Color(0.82, 0.74, 0.60, 0.35)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	return style
