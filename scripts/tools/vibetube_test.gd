@@ -213,6 +213,19 @@ func _test_trends_comments_and_milestones() -> void:
 	check(has_rare_or_rain, "Tags de evento raro/chuva geram comentários coerentes")
 	check(has_request_thanks, "Pedido de inscrito atendido gera comentário agradecido")
 
+	var star_vid := VideoData.new()
+	star_vid.video_id = &"vid_star"
+	star_vid.tags = [&"shooting_star", &"fireflies", &"night_vibe"]
+	star_vid.target_views = 2200
+	var star_cms: Array[Dictionary] = cgen.generate_comments(star_vid, rng, 0.85, {})
+	var has_star_or_firefly_cm: bool = false
+	for cm: Dictionary in star_cms:
+		var t_str: String = String(cm.get("tag", ""))
+		if t_str == "shooting_star" or t_str == "fireflies":
+			has_star_or_firefly_cm = true
+			break
+	check(has_star_or_firefly_cm, "Comentários do VibeTube reagem às tags shooting_star e fireflies")
+
 	# 3) Pedido de inscrito no publish_video + Marcos & Permutas (100/500/1000/5000)
 	var sim := VibeTubeSimulator.new(334455)
 	var needs := NeedsSimulator.new()

@@ -23,7 +23,7 @@ const TREND_POOL: Array[Dictionary] = [
 		"id": &"trend_night_mystery",
 		"title": "Mistérios da Noite",
 		"tag": &"rare_night_moment",
-		"match_tags": [&"rare_night_moment", &"night_vibe"],
+		"match_tags": [&"rare_night_moment", &"night_vibe", &"fireflies", &"shooting_star"],
 		"description": "Audiência quer mistério noturno e sons raros da floresta!",
 	},
 	{
@@ -234,8 +234,12 @@ static func suggest_video_title(
 				all_tags.append(t)
 
 	var lead: String = "Rolê Nômade"
-	if all_tags.has(&"cozy_shelter_rain"):
+	if all_tags.has(&"shooting_star"):
+		lead = "Estrela Cadente"
+	elif all_tags.has(&"cozy_shelter_rain"):
 		lead = "Chuva na Lona"
+	elif all_tags.has(&"fireflies"):
+		lead = "Noite dos Vagalumes"
 	elif all_tags.has(&"rain") and all_tags.has(&"night_vibe"):
 		lead = "Noite de Chuva"
 	elif all_tags.has(&"golden_hour"):

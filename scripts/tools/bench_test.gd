@@ -4,12 +4,23 @@ extends TestRunner
 const VALLEY_WORLD_SCENE: PackedScene = preload("res://scenes/world/valley_world.tscn")
 
 var _world: ValleyWorld = null
+var _juice: AtmosphereJuice = null
 var _cam: Camera3D = null
 
 
 func run() -> void:
 	_world = VALLEY_WORLD_SCENE.instantiate() as ValleyWorld
 	main.add_child(_world)
+
+	var lighting := WorldLighting.new()
+	lighting.paused = true
+	main.add_child(lighting)
+	lighting.setup(_world.world_environment, _world.sun_light)
+	lighting.set_time(1, 12.0)
+
+	_juice = AtmosphereJuice.new()
+	main.add_child(_juice)
+	_juice.setup(_world, null, null, lighting, null)
 
 	_cam = Camera3D.new()
 	_cam.far = 1400.0

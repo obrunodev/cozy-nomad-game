@@ -7,6 +7,7 @@ extends Node3D
 signal station_activated(station_id: StringName, actor: Node)
 
 var stations: Dictionary[StringName, VillageStation] = {}
+var relax_spots: Array[RelaxSpot] = []
 var display_car_node: Node3D = null
 var display_car_price_label: Label3D = null
 var _built: bool = false
@@ -230,10 +231,44 @@ func _build_hammock_grove(pos: Vector3) -> void:
 		var mat_h_mid: StandardMaterial3D = WorldMaterials.get_solid_material(
 			StringName("hammock_mid_%d" % i), hammock_cols[i].lightened(0.08), 0.92
 		)
-		# Tecido estilizado da rede em 3 segmentos curvos
-		_add_visual_box(grove, Vector3(-1.35, 1.08, z_off), Vector3(1.15, 0.08, 0.88), mat_h)
-		_add_visual_box(grove, Vector3(0.0, 0.84, z_off), Vector3(1.65, 0.08, 0.96), mat_h_mid)
-		_add_visual_box(grove, Vector3(1.35, 1.08, z_off), Vector3(1.15, 0.08, 0.88), mat_h)
+		var spot := RelaxSpot.new()
+		spot.name = "HammockSpot_%d" % (i + 1)
+		spot.position = Vector3(0.0, 0.0, z_off)
+		spot.interact_offset = Vector3(0.0, 0.88, 0.0)
+		grove.add_child(spot)
+
+		var sway_pivot := Node3D.new()
+		sway_pivot.name = "SwayPivot"
+		sway_pivot.position = Vector3(0.0, 1.25, 0.0)
+		spot.add_child(sway_pivot)
+		spot.sway_target = sway_pivot
+
+		# Tecido estilizado da rede em 3 segmentos contínuos inclinados sob o eixo de suspensão
+		var h_left := MeshInstance3D.new()
+		var b_left := BoxMesh.new()
+		b_left.size = Vector3(1.30, 0.08, 0.88)
+		h_left.mesh = b_left
+		h_left.material_override = mat_h
+		h_left.position = Vector3(-1.32, -0.27, 0.0)
+		h_left.rotation = Vector3(0.0, 0.0, -0.24)
+		sway_pivot.add_child(h_left)
+		_add_visual_box(sway_pivot, Vector3(0.0, -0.41, 0.0), Vector3(1.65, 0.08, 0.96), mat_h_mid)
+		var h_right := MeshInstance3D.new()
+		var b_right := BoxMesh.new()
+		b_right.size = Vector3(1.30, 0.08, 0.88)
+		h_right.mesh = b_right
+		h_right.material_override = mat_h
+		h_right.position = Vector3(1.32, -0.27, 0.0)
+		h_right.rotation = Vector3(0.0, 0.0, 0.24)
+		sway_pivot.add_child(h_right)
+
+		var seat := Marker3D.new()
+		seat.name = "SeatAnchor"
+		sway_pivot.add_child(seat)
+		spot.seat_anchor = seat
+		spot.configure(&"hammock", "[E] Deitar na Rede", 10.0, 0.065, false, Vector3(0.0, -0.37, 0.0), -PI * 0.5, Vector3(0.0, 0.05, 1.05))
+		spot.solid_body = _make_relax_prop_body(spot, Vector3(0.0, 0.88, 0.0), Vector3(3.4, 0.34, 0.92))
+		relax_spots.append(spot)
 	_add_sign_label(grove, "Redário", Vector3(0.0, 2.25, -3.2), 0.0046)
 
 
@@ -262,16 +297,21 @@ func _build_communal_firepit_and_string_lights(pos: Vector3) -> void:
 	_add_visual_box(hub, Vector3(0.0, 0.24, 0.0), Vector3(0.58, 0.22, 0.58), mat_ember)
 	_add_warm_light(hub, Vector3(0.0, 0.95, 0.0), 2.6, 14.5)
 
-	# 4 bancos de tronco em círculo ao redor da fogueira
+	# 4 bancos de tronco em círculo ao redor da fogueira (todos interativos via RelaxSpot)
 	for i: int in 4:
 		var ang: float = float(i) * (PI * 0.5) + PI * 0.25
 		var bx: float = cos(ang) * 3.1
 		var bz: float = sin(ang) * 3.1
-		var bench := Node3D.new()
+		var bench := RelaxSpot.new()
+		bench.name = "FireBench_%d" % (i + 1)
 		bench.position = Vector3(bx, 0.0, bz)
 		bench.rotation = Vector3(0.0, -ang + PI * 0.5, 0.0)
+		bench.interact_offset = Vector3(0.0, 0.48, 0.0)
 		hub.add_child(bench)
 		_add_visual_box(bench, Vector3(0.0, 0.28, 0.0), Vector3(2.35, 0.42, 0.46), mat_log)
+		bench.configure(&"fire_bench", "[E] Sentar na Fogueira", 12.0, 0.0, true, Vector3(0.0, 0.49, 0.0), 0.0, Vector3(0.0, 0.06, -0.82))
+		bench.solid_body = _make_relax_prop_body(bench, Vector3(0.0, 0.24, 0.0), Vector3(2.35, 0.48, 0.48))
+		relax_spots.append(bench)
 
 	# 4 postes de madeira + varal de luzinhas quentes (string lights) formando um teto iluminado!
 	var posts: Array[Vector3] = [
@@ -338,6 +378,21 @@ func _make_solid_body(parent: Node3D) -> StaticBody3D:
 	body.name = "SolidCollision"
 	body.collision_layer = PhysicsLayers.WORLD_SOLID
 	body.collision_mask = 0
+	parent.add_child(body)
+	return body
+
+
+func _make_relax_prop_body(parent: Node3D, pos: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "RelaxPropCollision"
+	body.collision_layer = PhysicsLayers.PROPS_LOW
+	body.collision_mask = 0
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	col.position = pos
+	body.add_child(col)
 	parent.add_child(body)
 	return body
 

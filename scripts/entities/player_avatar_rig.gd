@@ -108,6 +108,7 @@ func reset_neutral_pose() -> void:
 	left_knee_pivot.rotation = Vector3.ZERO
 	right_knee_pivot.rotation = Vector3.ZERO
 	if backpack_slot != null:
+		backpack_slot.visible = true
 		backpack_slot.position = BACKPACK_BASE_LOCAL
 		backpack_slot.rotation = Vector3.ZERO
 	_land_dip = 0.0
@@ -253,14 +254,16 @@ func update_on_foot(
 		right_elbow_pivot.basis = Basis.from_euler(r_elb_euler)
 
 		if fidget.use_left_arm_ik:
-			_blend_arm_ik(
+			AvatarIKSolver.blend_arm_ik(
 				left_arm_pivot, left_elbow_pivot, SHOULDER_LOCAL_L,
-				fidget.left_hand_target, fidget.left_arm_pole, clampf(fidget.weight * 3.0, 0.0, 1.0)
+				fidget.left_hand_target, fidget.left_arm_pole,
+				ARM_UPPER_LEN, ARM_LOWER_LEN, clampf(fidget.weight * 3.0, 0.0, 1.0)
 			)
 		if fidget.use_right_arm_ik:
-			_blend_arm_ik(
+			AvatarIKSolver.blend_arm_ik(
 				right_arm_pivot, right_elbow_pivot, SHOULDER_LOCAL_R,
-				fidget.right_hand_target, fidget.right_arm_pole, clampf(fidget.weight * 3.0, 0.0, 1.0)
+				fidget.right_hand_target, fidget.right_arm_pole,
+				ARM_UPPER_LEN, ARM_LOWER_LEN, clampf(fidget.weight * 3.0, 0.0, 1.0)
 			)
 	else:
 		left_arm_pivot.basis = Basis.from_euler(Vector3(0.32, 0.0, -0.42))
@@ -319,19 +322,23 @@ func update_riding_bike(
 	left_arm_pivot.position = SHOULDER_LOCAL_L
 	right_arm_pivot.position = SHOULDER_LOCAL_R
 	var torso_inv: Transform3D = torso_pivot.transform.affine_inverse()
-	_solve_arm_ik(
+	AvatarIKSolver.solve_arm_ik(
 		left_arm_pivot,
 		left_elbow_pivot,
 		SHOULDER_LOCAL_L,
 		torso_inv * l_grip_local,
-		Vector3(-0.38, -0.72, 0.58).normalized()
+		Vector3(-0.38, -0.72, 0.58).normalized(),
+		ARM_UPPER_LEN,
+		ARM_LOWER_LEN
 	)
-	_solve_arm_ik(
+	AvatarIKSolver.solve_arm_ik(
 		right_arm_pivot,
 		right_elbow_pivot,
 		SHOULDER_LOCAL_R,
 		torso_inv * r_grip_local,
-		Vector3(0.38, -0.72, 0.58).normalized()
+		Vector3(0.38, -0.72, 0.58).normalized(),
+		ARM_UPPER_LEN,
+		ARM_LOWER_LEN
 	)
 
 	# Pernas e joelhos seguem os pedais com IK 2-ossos no plano sagital
@@ -339,10 +346,74 @@ func update_riding_bike(
 	var r_hip_pos: Vector3 = seat_local + Vector3(0.12, 0.0, 0.0)
 	left_leg_pivot.position = l_hip_pos
 	right_leg_pivot.position = r_hip_pos
-	_solve_leg_ik(left_leg_pivot, left_knee_pivot, l_pedal_local - l_hip_pos)
-	_solve_leg_ik(right_leg_pivot, right_knee_pivot, r_pedal_local - r_hip_pos)
+	AvatarIKSolver.solve_leg_ik(left_leg_pivot, left_knee_pivot, l_pedal_local - l_hip_pos, LEG_UPPER_LEN, LEG_LOWER_LEN)
+	AvatarIKSolver.solve_leg_ik(right_leg_pivot, right_knee_pivot, r_pedal_local - r_hip_pos, LEG_UPPER_LEN, LEG_LOWER_LEN)
 
 	_update_backpack_lag(delta, sway_z * 0.2, pedal_effort * 0.4, 0.0)
+
+
+## Pose relaxada sentada em banco ou deitada na rede (com balanço suave sincronizado).
+func update_sitting_relax(
+	delta: float,
+	spot_kind: StringName,
+	sway_angle: float,
+	look_pitch_rad: float,
+	look_yaw_rad: float,
+	is_third_person: bool
+) -> void:
+	if not _built:
+		return
+	idle_fidget.reset()
+	_idle_time += delta
+	var breathe: float = sin(_idle_time * 1.9)
+	var clamped_yaw: float = clampf(look_yaw_rad, deg_to_rad(-48.0), deg_to_rad(48.0))
+	var clamped_pitch: float = clampf(look_pitch_rad * 0.35, deg_to_rad(-20.0), deg_to_rad(20.0))
+
+	if spot_kind == &"hammock":
+		transform = Transform3D(Basis(Vector3.FORWARD, sway_angle), Vector3.ZERO)
+		torso_pivot.position = Vector3(0.0, 0.20 + breathe * 0.006, 0.06)
+		torso_pivot.rotation = Vector3(0.84, 0.0, 0.0)
+		head_pivot.rotation = Vector3(-0.46 + clamped_pitch, clamped_yaw, 0.0)
+		left_leg_pivot.position = Vector3(-0.12, 0.16, 0.02)
+		right_leg_pivot.position = Vector3(0.12, 0.16, 0.02)
+		left_leg_pivot.rotation = Vector3(1.26, 0.0, 0.04)
+		right_leg_pivot.rotation = Vector3(1.22, 0.0, -0.04)
+		left_knee_pivot.rotation = Vector3(-0.22, 0.0, 0.0)
+		right_knee_pivot.rotation = Vector3(-0.26, 0.0, 0.0)
+		left_arm_pivot.position = SHOULDER_LOCAL_L
+		right_arm_pivot.position = SHOULDER_LOCAL_R
+		left_arm_pivot.basis = Basis.from_euler(Vector3(0.28, 0.0, -0.18))
+		right_arm_pivot.basis = Basis.from_euler(Vector3(0.28, 0.0, 0.18))
+		left_elbow_pivot.basis = Basis.from_euler(Vector3(0.75, 0.0, 0.0))
+		right_elbow_pivot.basis = Basis.from_euler(Vector3(0.75, 0.0, 0.0))
+		if backpack_slot != null:
+			backpack_slot.visible = false
+	else:
+		transform = Transform3D.IDENTITY
+		var torso_lean: float = -0.06 if spot_kind == &"fire_bench" else 0.05
+		torso_pivot.position = Vector3(0.0, 0.07 + breathe * 0.005, 0.0)
+		torso_pivot.rotation = Vector3(torso_lean, 0.0, 0.0)
+		head_pivot.rotation = Vector3(
+			(0.0 if is_third_person else clamped_pitch) - torso_lean * 0.5,
+			clamped_yaw,
+			breathe * 0.012
+		)
+		left_leg_pivot.position = Vector3(-0.12, 0.07, -0.02)
+		right_leg_pivot.position = Vector3(0.12, 0.07, -0.02)
+		left_leg_pivot.rotation = Vector3(1.36, 0.0, -0.03)
+		right_leg_pivot.rotation = Vector3(1.36, 0.0, 0.03)
+		left_knee_pivot.rotation = Vector3(-1.32, 0.0, 0.0)
+		right_knee_pivot.rotation = Vector3(-1.32, 0.0, 0.0)
+		left_arm_pivot.position = SHOULDER_LOCAL_L
+		right_arm_pivot.position = SHOULDER_LOCAL_R
+		var arm_fwd: float = 0.42 if spot_kind == &"fire_bench" else 0.24
+		left_arm_pivot.basis = Basis.from_euler(Vector3(arm_fwd, 0.0, -0.08))
+		right_arm_pivot.basis = Basis.from_euler(Vector3(arm_fwd, 0.0, 0.08))
+		left_elbow_pivot.basis = Basis.from_euler(Vector3(0.88 if spot_kind == &"fire_bench" else 0.68, 0.14, 0.0))
+		right_elbow_pivot.basis = Basis.from_euler(Vector3(0.88 if spot_kind == &"fire_bench" else 0.68, -0.14, 0.0))
+		if backpack_slot != null:
+			backpack_slot.visible = true
+			_update_backpack_lag(delta, breathe * 0.005, 0.0, 0.0)
 
 
 func _update_backpack_lag(
@@ -357,84 +428,6 @@ func _update_backpack_lag(
 	_backpack_lag_pitch = lerpf(_backpack_lag_pitch, target_pitch, rate)
 	backpack_slot.position = BACKPACK_BASE_LOCAL + Vector3(0.0, clampf(_backpack_lag_y, -0.05, 0.07), 0.0)
 	backpack_slot.rotation = Vector3(_backpack_lag_pitch, 0.0, 0.0)
-
-
-func _solve_leg_ik(hip_pivot: Node3D, knee_pivot: Node3D, rel: Vector3) -> void:
-	var l1: float = LEG_UPPER_LEN
-	var l2: float = LEG_LOWER_LEN
-	var dist_yz: float = Vector2(rel.y, rel.z).length()
-	var dist: float = clampf(dist_yz, 0.08, l1 + l2 - 0.006)
-	var base_ang: float = atan2(-rel.z, -rel.y)
-	var cos_alpha: float = clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
-	var alpha: float = acos(cos_alpha)
-	var cos_knee: float = clampf((l1 * l1 + l2 * l2 - dist * dist) / (2.0 * l1 * l2), -1.0, 1.0)
-	var knee_bend: float = PI - acos(cos_knee)
-	var hip_roll: float = clampf(atan2(rel.x, maxf(-rel.y, 0.15)), -0.35, 0.35)
-
-	hip_pivot.rotation = Vector3(base_ang + alpha, 0.0, hip_roll)
-	knee_pivot.rotation = Vector3(-knee_bend, 0.0, 0.0)
-
-
-func _solve_arm_ik(
-	shoulder_pivot: Node3D,
-	elbow_pivot: Node3D,
-	shoulder_pos: Vector3,
-	target_pos: Vector3,
-	pole_hint: Vector3
-) -> void:
-	_blend_arm_ik(shoulder_pivot, elbow_pivot, shoulder_pos, target_pos, pole_hint, 1.0)
-
-
-func _blend_arm_ik(
-	shoulder_pivot: Node3D,
-	elbow_pivot: Node3D,
-	shoulder_pos: Vector3,
-	target_pos: Vector3,
-	pole_hint: Vector3,
-	weight: float
-) -> void:
-	if weight <= 0.001:
-		return
-	var l1: float = ARM_UPPER_LEN
-	var l2: float = ARM_LOWER_LEN
-	var to_target: Vector3 = target_pos - shoulder_pos
-	var raw_len: float = to_target.length()
-	if raw_len < 0.001:
-		return
-	var dir: Vector3 = to_target / raw_len
-	var dist: float = clampf(raw_len, 0.06, l1 + l2 - 0.005)
-	var cos_alpha: float = clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
-	var alpha: float = acos(cos_alpha)
-
-	var bend_vec: Vector3 = pole_hint - dir * pole_hint.dot(dir)
-	if bend_vec.length_squared() < 0.0001:
-		bend_vec = Vector3.DOWN - dir * Vector3.DOWN.dot(dir)
-	var bend_dir: Vector3 = bend_vec.normalized()
-
-	var upper_dir: Vector3 = (dir * cos(alpha) + bend_dir * sin(alpha)).normalized()
-	var elbow_pos: Vector3 = shoulder_pos + upper_dir * l1
-	var lower_dir: Vector3 = (target_pos - elbow_pos).normalized()
-
-	var upper_basis: Basis = _basis_from_down_dir(upper_dir, -bend_dir)
-	var lower_world_basis: Basis = _basis_from_down_dir(lower_dir, -bend_dir)
-	var elbow_local: Basis = upper_basis.inverse() * lower_world_basis
-
-	if weight >= 0.999:
-		shoulder_pivot.basis = upper_basis
-		elbow_pivot.basis = elbow_local
-	else:
-		shoulder_pivot.basis = shoulder_pivot.basis.slerp(upper_basis, weight)
-		elbow_pivot.basis = elbow_pivot.basis.slerp(elbow_local, weight)
-
-
-func _basis_from_down_dir(down_dir: Vector3, ref_forward: Vector3) -> Basis:
-	var y_axis: Vector3 = -down_dir.normalized()
-	var z_hint: Vector3 = -ref_forward
-	if absf(y_axis.dot(z_hint.normalized())) > 0.96:
-		z_hint = Vector3.RIGHT
-	var x_axis: Vector3 = y_axis.cross(z_hint).normalized()
-	var z_axis: Vector3 = x_axis.cross(y_axis).normalized()
-	return Basis(x_axis, y_axis, z_axis)
 
 
 func _build_hierarchy(p_backpack_slot: Node3D) -> void:

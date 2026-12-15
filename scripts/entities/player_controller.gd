@@ -10,10 +10,12 @@ enum PlayerState {
 	CAMP_SHELTER = 3,
 	CAMERA_MODE = 4,
 	UI_MENU = 5,
+	SITTING_RELAX = 6,
 }
 
 signal state_changed(new_state: PlayerState)
 signal view_mode_changed(third_person: bool)
+signal relax_hour_requested(spot: RelaxSpot)
 
 const WALK_SPEED: float = 4.6
 const SPRINT_SPEED: float = 7.0
@@ -29,6 +31,7 @@ const STATE_LABELS: Dictionary[int, String] = {
 	PlayerState.CAMP_SHELTER: "Abrigo",
 	PlayerState.CAMERA_MODE: "Câmera",
 	PlayerState.UI_MENU: "Menu",
+	PlayerState.SITTING_RELAX: "Relaxando",
 }
 
 var current_state: PlayerState = PlayerState.ON_FOOT
@@ -44,6 +47,7 @@ var camera_rig: PlayerCameraRig = PlayerCameraRig.new()
 var surface_mask: SurfaceMask = null
 var active_bike: Node3D = null
 var active_vehicle: Node3D = null
+var active_relax_spot: RelaxSpot = null
 var is_sheltered: bool = false
 var is_raining: bool = false
 var near_campfire: bool = false
@@ -54,12 +58,13 @@ var _turn_rate: float = 0.0
 var _step_smooth_y: float = 0.0
 var _was_on_floor_foot: bool = true
 var _prev_vy_foot: float = 0.0
+var _sit_elapsed: float = 0.0
+var _camera_overlay_active: bool = false
 var _open_ui_menus: Array[StringName] = []
-var _footstep_player: AudioStreamPlayer3D = null
-var _land_player: AudioStreamPlayer3D = null
+var _field_gear: PlayerFieldGear = PlayerFieldGear.new()
 
-var _default_layer: int = PhysicsLayers.ACTORS
-var _default_mask: int = (
+const DEFAULT_LAYER: int = PhysicsLayers.ACTORS
+const DEFAULT_MASK: int = (
 	PhysicsLayers.WORLD_SOLID
 	| PhysicsLayers.TERRAIN
 	| PhysicsLayers.VEHICLES
@@ -83,10 +88,10 @@ var _sim_hop: bool = false
 func _ready() -> void:
 	InputActions.ensure_registered()
 	inventory.setup_starter_pack()
-	collision_layer = _default_layer
-	collision_mask = _default_mask
+	collision_layer = DEFAULT_LAYER
+	collision_mask = DEFAULT_MASK
 	_ensure_avatar_visuals()
-	_setup_audio()
+	_field_gear.setup(self, camera_pivot)
 
 	interaction = InteractionComponent.new()
 	interaction.name = "InteractionComponent"
@@ -99,7 +104,7 @@ func _ready() -> void:
 	_facing_yaw = _yaw
 	GameSettings.settings_changed.connect(camera_rig.apply_fov)
 	camera_rig.apply_fov()
-	camera_rig.configure_target(current_state, is_third_person, true, _current_bike_pitch())
+	camera_rig.configure_target(current_state, is_third_person, true, _current_bike_pitch(), _current_relax_kind())
 
 
 func setup(p_surface_mask: SurfaceMask) -> void:
@@ -121,9 +126,21 @@ func get_aim_forward() -> Vector3:
 
 func set_camera_orbit_yaw(yaw_rad: float) -> void:
 	camera_rig.orbit_yaw = wrapf(yaw_rad, -PI, PI)
-	if current_state == PlayerState.ON_FOOT and is_third_person:
+	if (current_state == PlayerState.ON_FOOT and is_third_person) or current_state == PlayerState.SITTING_RELAX:
 		_yaw = wrapf(_facing_yaw + camera_rig.orbit_yaw, -PI, PI)
-	camera_rig.apply_angles(current_state, is_third_person, _current_bike_pitch())
+	camera_rig.apply_angles(current_state, is_third_person, _current_bike_pitch(), _current_relax_sway())
+
+
+func set_camera_overlay_active(active: bool) -> void:
+	_camera_overlay_active = active
+
+
+func is_flashlight_on() -> bool:
+	return _field_gear.is_flashlight_on()
+
+
+func toggle_flashlight() -> bool:
+	return _field_gear.toggle_flashlight()
 
 
 func set_simulated_input(
@@ -203,7 +220,7 @@ func set_view_mode(third_person: bool, instant: bool = true) -> void:
 				camera_pivot.reset_physics_interpolation()
 		else:
 			camera_rig.orbit_yaw = wrapf(_yaw - _facing_yaw, -PI, PI)
-	camera_rig.configure_target(current_state, is_third_person, instant, _current_bike_pitch())
+	camera_rig.configure_target(current_state, is_third_person, instant, _current_bike_pitch(), _current_relax_kind())
 	view_mode_changed.emit(is_third_person)
 
 
@@ -220,7 +237,7 @@ func mount_bike(bike: Node3D) -> void:
 	if bike == null or current_state != PlayerState.ON_FOOT:
 		return
 	active_bike = bike
-	_begin_mount(bike, &"set_rider", PlayerState.RIDING_BIKE)
+	PlayerSeatHelper.begin_mount(self, bike, &"set_rider", PlayerState.RIDING_BIKE)
 
 
 func dismount_bike() -> void:
@@ -228,14 +245,14 @@ func dismount_bike() -> void:
 		return
 	var bike: Node3D = active_bike
 	active_bike = null
-	_finish_dismount(bike, &"set_rider")
+	PlayerSeatHelper.finish_dismount(self, bike, &"set_rider")
 
 
 func mount_vehicle(vehicle: Node3D) -> void:
 	if vehicle == null or current_state != PlayerState.ON_FOOT:
 		return
 	active_vehicle = vehicle
-	_begin_mount(vehicle, &"set_driver", PlayerState.DRIVING_VEHICLE)
+	PlayerSeatHelper.begin_mount(self, vehicle, &"set_driver", PlayerState.DRIVING_VEHICLE)
 
 
 func dismount_vehicle() -> void:
@@ -243,27 +260,24 @@ func dismount_vehicle() -> void:
 		return
 	var veh: Node3D = active_vehicle
 	active_vehicle = null
-	_finish_dismount(veh, &"set_driver")
+	PlayerSeatHelper.finish_dismount(self, veh, &"set_driver")
 
 
-func _begin_mount(veh: Node3D, bind_method: StringName, next_state: PlayerState) -> void:
-	if veh.has_method(bind_method):
-		veh.call(bind_method, self)
-	if veh is CollisionObject3D:
-		camera_spring.add_excluded_object((veh as CollisionObject3D).get_rid())
-	camera_rig.reset_orbit()
-	enter_state(next_state)
+func sit_in_relax_spot(spot: RelaxSpot) -> bool:
+	_sit_elapsed = 0.0
+	return PlayerSeatHelper.sit_in_relax_spot(self, spot)
 
 
-func _finish_dismount(veh: Node3D, bind_method: StringName) -> void:
-	var exit_pos: Vector3 = StepClimbHelper.find_safe_exit_position(get_world_3d(), veh)
-	var exit_yaw: float = veh.global_rotation.y
-	if veh.has_method(bind_method):
-		veh.call(bind_method, null)
-	if veh is CollisionObject3D:
-		camera_spring.remove_excluded_object((veh as CollisionObject3D).get_rid())
-	enter_state(PlayerState.ON_FOOT)
-	teleport_to(exit_pos, exit_yaw)
+func stand_up_from_relax_spot() -> bool:
+	return PlayerSeatHelper.stand_up_from_relax_spot(self)
+
+
+func relax_one_hour() -> bool:
+	if current_state != PlayerState.SITTING_RELAX or active_relax_spot == null:
+		return false
+	needs.apply_relax_hour(active_relax_spot.comfort_rate, active_relax_spot.warmth_bonus)
+	relax_hour_requested.emit(active_relax_spot)
+	return true
 
 
 func get_state_label() -> String:
@@ -280,6 +294,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera_rig.add_pitch(-motion.relative.y * sens)
 		if current_state == PlayerState.RIDING_BIKE or current_state == PlayerState.DRIVING_VEHICLE:
 			camera_rig.add_orbit_yaw(-motion.relative.x * sens)
+		elif current_state == PlayerState.SITTING_RELAX:
+			camera_rig.add_orbit_yaw(-motion.relative.x * sens)
+			if not is_third_person:
+				camera_rig.orbit_yaw = clampf(camera_rig.orbit_yaw, deg_to_rad(-115.0), deg_to_rad(115.0))
+			_yaw = wrapf(_facing_yaw + camera_rig.orbit_yaw, -PI, PI)
 		elif current_state == PlayerState.ON_FOOT and is_third_person:
 			# Em 3ª pessoa a pé, o mouse orbita livremente sem travar o corpo do personagem
 			_yaw = wrapf(_yaw - motion.relative.x * sens, -PI, PI)
@@ -290,7 +309,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera_rig.orbit_yaw = 0.0
 			if current_state == PlayerState.ON_FOOT or current_state == PlayerState.CAMERA_MODE or current_state == PlayerState.CAMP_SHELTER:
 				rotation.y = _yaw
-		camera_rig.apply_angles(current_state, is_third_person, _current_bike_pitch())
+		camera_rig.apply_angles(current_state, is_third_person, _current_bike_pitch(), _current_relax_sway())
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
@@ -302,13 +321,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"toggle_camera"):
 		toggle_view_mode()
 	elif event.is_action_pressed(&"interact"):
-		_handle_interact_input()
+		if not _camera_overlay_active:
+			_handle_interact_input()
+	elif event.is_action_pressed(&"jump") and current_state == PlayerState.SITTING_RELAX and not _camera_overlay_active:
+		stand_up_from_relax_spot()
+	elif event.is_action_pressed(&"rotate_right") and current_state == PlayerState.SITTING_RELAX and not _camera_overlay_active:
+		relax_one_hour()
 	elif event.is_action_pressed(&"bike_bell") and current_state == PlayerState.RIDING_BIKE:
 		if active_bike is BicycleController:
 			(active_bike as BicycleController).ring_bell()
-	elif event.is_action_pressed(&"toggle_headlight") and current_state == PlayerState.RIDING_BIKE:
-		if active_bike is BicycleController:
+	elif event.is_action_pressed(&"toggle_headlight"):
+		if current_state == PlayerState.RIDING_BIKE and active_bike is BicycleController:
 			(active_bike as BicycleController).toggle_headlight()
+		elif current_state == PlayerState.ON_FOOT or current_state == PlayerState.SITTING_RELAX or current_state == PlayerState.CAMERA_MODE:
+			_field_gear.toggle_flashlight()
 
 
 func _physics_process(delta: float) -> void:
@@ -325,6 +351,8 @@ func _physics_process(delta: float) -> void:
 			_physics_on_foot(delta * 0.55)
 		PlayerState.UI_MENU:
 			_step_needs(delta, &"idle")
+		PlayerState.SITTING_RELAX:
+			_physics_sitting_relax(delta)
 
 	_step_smooth_y = lerpf(_step_smooth_y, 0.0, 1.0 - exp(-15.0 * delta))
 	if visual_root != null and current_state != PlayerState.RIDING_BIKE:
@@ -339,7 +367,7 @@ func _physics_process(delta: float) -> void:
 	camera_rig.step(
 		delta, current_state, is_third_person, _step_smooth_y, veh_moving, has_open_ui_menu(),
 		is_on_floor(), Vector2(velocity.x, velocity.z).length(),
-		avatar_rig.gait_phase if avatar_rig != null else 0.0, _current_bike_pitch()
+		avatar_rig.gait_phase if avatar_rig != null else 0.0, _current_bike_pitch(), _current_relax_sway()
 	)
 
 
@@ -396,9 +424,7 @@ func _physics_on_foot(delta: float) -> void:
 			_step_smooth_y = clampf(_step_smooth_y - climbed, -0.30, 0.0)
 
 	if is_on_floor() and not _was_on_floor_foot and _prev_vy_foot < -2.4:
-		if _land_player != null:
-			_land_player.volume_db = lerpf(-18.0, -9.0, clampf(-_prev_vy_foot / 10.0, 0.0, 1.0))
-			_land_player.play()
+		_field_gear.play_landing(_prev_vy_foot)
 	_was_on_floor_foot = is_on_floor()
 	_prev_vy_foot = velocity.y
 
@@ -422,27 +448,7 @@ func _physics_riding_bike(delta: float) -> void:
 	var move_in: Vector2 = Vector2.ZERO if menu_locked else _read_move_input()
 	var braking: bool = _sim_brake if _sim_active else false
 	var hop_pressed: bool = false if menu_locked else (_sim_hop if _sim_active else Input.is_action_just_pressed(&"jump"))
-
-	if active_bike is BicycleController:
-		var bike: BicycleController = active_bike as BicycleController
-		bike.drive_step(
-			move_in.y, -move_in.x, braking, delta, surface_mask, needs.movement_speed_multiplier(), hop_pressed
-		)
-		global_position = bike.global_position
-		global_rotation = Vector3(0.0, bike.global_rotation.y, 0.0)
-		if avatar_rig != null:
-			var pedal_eff: float = clampf(move_in.y, 0.0, 1.0) if bike.forward_speed > 0.3 else 0.0
-			avatar_rig.update_riding_bike(
-				delta, bike.get_bike_pivot_world_transform(), bike.get_rider_seat_world(),
-				bike.get_left_grip_world(), bike.get_right_grip_world(),
-				bike.get_left_pedal_world(), bike.get_right_pedal_world(),
-				camera_rig.orbit_yaw, camera_rig.pitch, pedal_eff
-			)
-	elif active_bike.has_method(&"drive_step"):
-		active_bike.call(&"drive_step", move_in.y, -move_in.x, braking, delta, surface_mask, needs.movement_speed_multiplier())
-		global_position = active_bike.global_position
-		global_rotation = Vector3(0.0, active_bike.global_rotation.y, 0.0)
-
+	PlayerSeatHelper.step_riding_bike(self, delta, move_in, braking, hop_pressed)
 	_yaw = global_rotation.y
 	_facing_yaw = _yaw
 	_step_needs(delta, &"cycling" if absf(move_in.y) > 0.1 else &"idle")
@@ -455,15 +461,23 @@ func _physics_driving_vehicle(delta: float) -> void:
 	var menu_locked: bool = has_open_ui_menu()
 	var move_in: Vector2 = Vector2.ZERO if menu_locked else _read_move_input()
 	var braking: bool = true if menu_locked else (_sim_brake if _sim_active else Input.is_action_pressed(&"brake"))
-	if active_vehicle.has_method(&"drive_step"):
-		active_vehicle.call(&"drive_step", move_in.y, -move_in.x, braking, delta, surface_mask)
-	var seat: Node3D = active_vehicle.get_node_or_null("SeatAnchor") as Node3D
-	if seat != null:
-		global_position = seat.global_position
-		global_rotation = Vector3(0.0, active_vehicle.global_rotation.y, 0.0)
+	PlayerSeatHelper.step_driving_vehicle(self, delta, move_in, braking)
 	_yaw = global_rotation.y
 	_facing_yaw = _yaw
 	_step_needs(delta, &"driving")
+
+
+func _physics_sitting_relax(delta: float) -> void:
+	if active_relax_spot == null or not is_instance_valid(active_relax_spot):
+		enter_state(PlayerState.ON_FOOT)
+		return
+	_sit_elapsed += delta
+	_facing_yaw = active_relax_spot.get_seat_world_yaw()
+	_yaw = wrapf(_facing_yaw + camera_rig.orbit_yaw, -PI, PI)
+	PlayerSeatHelper.step_sitting_relax(self, delta)
+	if _sit_elapsed >= 0.28 and not has_open_ui_menu() and not _camera_overlay_active:
+		if _read_move_input().length() > 0.25:
+			stand_up_from_relax_spot()
 
 
 func _step_needs(delta: float, activity: StringName) -> void:
@@ -477,6 +491,9 @@ func _handle_interact_input() -> void:
 		return
 	if current_state == PlayerState.DRIVING_VEHICLE:
 		dismount_vehicle()
+		return
+	if current_state == PlayerState.SITTING_RELAX:
+		stand_up_from_relax_spot()
 		return
 	if current_state == PlayerState.ON_FOOT and interaction != null:
 		interaction.trigger_interaction(self)
@@ -494,86 +511,26 @@ func _current_bike_pitch() -> float:
 	return 0.0
 
 
+func _current_relax_kind() -> StringName:
+	return active_relax_spot.spot_kind if (active_relax_spot != null and is_instance_valid(active_relax_spot)) else &""
+
+
+func _current_relax_sway() -> float:
+	return active_relax_spot.get_current_sway() if (active_relax_spot != null and is_instance_valid(active_relax_spot)) else 0.0
+
+
 func _exit_state(prev: PlayerState) -> void:
-	if prev == PlayerState.RIDING_BIKE or prev == PlayerState.DRIVING_VEHICLE:
-		collision_layer = _default_layer
-		collision_mask = _default_mask
-		camera_rig.reset_orbit()
-		if visual_root != null:
-			visual_root.visible = true
-			visual_root.position = Vector3.ZERO
-		if avatar_rig != null:
-			avatar_rig.reset_neutral_pose()
-	elif prev == PlayerState.CAMP_SHELTER:
-		is_sheltered = false
-		GameSettings.set_ambience_sheltered(false)
+	PlayerSeatHelper.apply_exit_state(self, prev)
 
 
 func _enter_state_setup(next: PlayerState) -> void:
-	match next:
-		PlayerState.ON_FOOT:
-			collision_layer = _default_layer
-			collision_mask = _default_mask
-			is_third_person = foot_prefers_third_person
-			if visual_root != null:
-				visual_root.visible = true
-			if avatar_rig != null:
-				avatar_rig.reset_neutral_pose()
-		PlayerState.RIDING_BIKE:
-			collision_layer = 0
-			collision_mask = 0
-			velocity = Vector3.ZERO
-			is_third_person = vehicle_prefers_third_person
-			if visual_root != null:
-				visual_root.visible = true
-				visual_root.position = Vector3.ZERO
-		PlayerState.DRIVING_VEHICLE:
-			collision_layer = 0
-			collision_mask = 0
-			velocity = Vector3.ZERO
-			is_third_person = vehicle_prefers_third_person
-			if visual_root != null:
-				visual_root.visible = false
-		PlayerState.CAMP_SHELTER:
-			collision_layer = 0
-			collision_mask = 0
-			velocity = Vector3.ZERO
-			is_sheltered = true
-			is_third_person = false
-			GameSettings.set_ambience_sheltered(true)
-		PlayerState.CAMERA_MODE:
-			is_third_person = false
-		PlayerState.UI_MENU:
-			velocity = Vector3.ZERO
-	camera_rig.configure_target(current_state, is_third_person, true, _current_bike_pitch())
-	reset_physics_interpolation()
+	PlayerSeatHelper.apply_enter_state(self, next, _current_bike_pitch(), _current_relax_kind())
 
 
 func _on_footstep_triggered(_is_left: bool, speed_ratio: float) -> void:
-	if _footstep_player == null or current_state != PlayerState.ON_FOOT:
+	if current_state != PlayerState.ON_FOOT:
 		return
-	var surf_key: StringName = ProceduralAudioBank.resolve_surface_sound_key(
-		get_world_3d(), global_position, surface_mask
-	)
-	_footstep_player.stream = ProceduralAudioBank.get_footstep_randomizer(surf_key)
-	_footstep_player.volume_db = lerpf(-18.0, -9.5, speed_ratio)
-	_footstep_player.play()
-
-
-func _setup_audio() -> void:
-	_footstep_player = _make_sfx_player("FootstepAudio", null)
-	_land_player = _make_sfx_player("LandAudio", ProceduralAudioBank.get_hop_land_stream())
-
-
-func _make_sfx_player(node_name: String, stream: AudioStream) -> AudioStreamPlayer3D:
-	var p := AudioStreamPlayer3D.new()
-	p.name = node_name
-	p.bus = &"SFX"
-	p.stream = stream
-	p.unit_size = 5.0
-	p.max_distance = 18.0
-	add_child(p)
-	return p
+	_field_gear.play_footstep(get_world_3d(), global_position, surface_mask, speed_ratio)
 
 
 func _ensure_avatar_visuals() -> void:

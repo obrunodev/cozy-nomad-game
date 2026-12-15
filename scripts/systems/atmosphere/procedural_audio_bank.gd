@@ -12,6 +12,8 @@ static var _hop_land_cache: AudioStreamWAV = null
 static var _journal_chime_cache: AudioStreamWAV = null
 static var _camera_rec_beep_cache: AudioStreamWAV = null
 static var _camera_shutter_cache: AudioStreamWAV = null
+static var _bird_takeoff_cache: AudioStreamRandomizer = null
+static var _puddle_splash_cache: AudioStreamRandomizer = null
 
 
 ## Resolve categoria sonora da superfície sob o jogador/bicicleta (&"wood", &"grass", &"forest", &"gravel").
@@ -182,6 +184,34 @@ static func get_camera_shutter_stream() -> AudioStreamWAV:
 		vals[i] = clampf(click_sig + chime_sig, -0.75, 0.75)
 	_camera_shutter_cache = _pack_16bit_wav(vals, false)
 	return _camera_shutter_cache
+
+
+## Pio breve + bater de asas suave para pássaros de trilha levantando voo (barramento SFX, pico <= -6 dB).
+static func get_bird_takeoff_randomizer() -> AudioStreamRandomizer:
+	if _bird_takeoff_cache != null:
+		return _bird_takeoff_cache
+	var rand_stream := AudioStreamRandomizer.new()
+	rand_stream.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	rand_stream.random_pitch = 1.12
+	rand_stream.random_volume_offset_db = 1.5
+	for variant_idx: int in 3:
+		rand_stream.add_stream(-1, _make_bird_takeoff_variant(variant_idx), 1.0)
+	_bird_takeoff_cache = rand_stream
+	return _bird_takeoff_cache
+
+
+## Respingo leve de poça d'água / margem rasa para pés e pneus na chuva (barramento SFX, pico <= -6 dB).
+static func get_puddle_splash_randomizer() -> AudioStreamRandomizer:
+	if _puddle_splash_cache != null:
+		return _puddle_splash_cache
+	var rand_stream := AudioStreamRandomizer.new()
+	rand_stream.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	rand_stream.random_pitch = 1.10
+	rand_stream.random_volume_offset_db = 1.6
+	for variant_idx: int in 3:
+		rand_stream.add_stream(-1, _make_puddle_splash_variant(variant_idx), 1.0)
+	_puddle_splash_cache = rand_stream
+	return _puddle_splash_cache
 
 
 static func get_wind_loop() -> AudioStreamWAV:
@@ -363,6 +393,45 @@ static func _make_rare_variant(event_id: StringName, variant_idx: int) -> AudioS
 				lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.10)
 				vals[i] = lp * env * 0.30
 
+	return _pack_16bit_wav(vals, false)
+
+
+static func _make_bird_takeoff_variant(variant_idx: int) -> AudioStreamWAV:
+	var duration: float = 0.42
+	var samples: int = int(duration * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8100 + variant_idx * 47
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	var lp: float = 0.0
+	var f0: float = 2250.0 + float(variant_idx) * 240.0
+	for i: int in samples:
+		var t: float = float(i) / float(MIX_RATE)
+		# 4 batidas curtas de asa + 2 pios rápidos
+		var flutter_env: float = pow(maxf(0.0, sin(t * TAU * 11.5)), 2.0) * exp(-t * 4.5)
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.24)
+		var chirp1: float = sin(clampf((t - 0.03) / 0.09, 0.0, 1.0) * PI) if (t >= 0.03 and t <= 0.12) else 0.0
+		var chirp2: float = sin(clampf((t - 0.16) / 0.08, 0.0, 1.0) * PI) if (t >= 0.16 and t <= 0.24) else 0.0
+		var freq: float = lerpf(f0, f0 * 1.24, fmod(t * 9.0, 1.0))
+		var chirp_sig: float = sin(t * TAU * freq) * (chirp1 * 0.26 + chirp2 * 0.20)
+		vals[i] = clampf(lp * flutter_env * 0.32 + chirp_sig, -0.38, 0.38)
+	return _pack_16bit_wav(vals, false)
+
+
+static func _make_puddle_splash_variant(variant_idx: int) -> AudioStreamWAV:
+	var duration: float = 0.18
+	var samples: int = int(duration * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8300 + variant_idx * 59
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	var lp: float = 0.0
+	for i: int in samples:
+		var t: float = float(i) / float(MIX_RATE)
+		var env: float = sin(clampf(t / 0.025, 0.0, 1.0) * PI * 0.5) * exp(-t * 17.0)
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.36)
+		var droplet: float = sin(t * TAU * lerpf(620.0, 1180.0, clampf(t / duration, 0.0, 1.0))) * 0.12
+		vals[i] = clampf((lp * 0.34 + droplet) * env, -0.38, 0.38)
 	return _pack_16bit_wav(vals, false)
 
 

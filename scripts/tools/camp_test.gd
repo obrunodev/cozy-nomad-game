@@ -45,6 +45,7 @@ func run() -> void:
 
 	await _test_placement_rejections_and_hybrid_acceptance()
 	await _test_build_cook_shelter_sleep_and_pack()
+	await _test_relax_spots_and_sitting_relax()
 
 	finish()
 
@@ -236,3 +237,79 @@ func _test_build_cook_shelter_sleep_and_pack() -> void:
 	await wait_frames(3)
 	await take_shot("camp_05_igloo_upgrade")
 	check(_camp.pack_tent() and _player.inventory.has_item(&"tent_igloo"), "Recolher Barraca Iglu devolve tent_igloo à mochila")
+
+
+func _test_relax_spots_and_sitting_relax() -> void:
+	check(_world.village != null and _world.village.relax_spots.size() == 7, "VillageDistrict cria 7 RelaxSpots (4 bancos fogueira + 3 redes)")
+	check(_world.campground_details != null and _world.campground_details.overlook_bench != null, "Mirante da Serra possui OverlookBench interativo")
+
+	# 1) Sentar em um banco da Fogueira Coletiva + alternar câmera + Relaxar 1h + levantar sem ejeção do Jolt
+	var fire_bench: RelaxSpot = _world.village.relax_spots[3] # primeiro FireBench_1
+	for rs: RelaxSpot in _world.village.relax_spots:
+		if rs.spot_kind == &"fire_bench":
+			fire_bench = rs
+			break
+	var approach_pos: Vector3 = fire_bench.get_safe_exit_position(_world.get_world_3d())
+	_player.teleport_to(approach_pos, fire_bench.get_seat_world_yaw())
+	await wait_physics_frames(3)
+
+	check(fire_bench.can_interact(_player), "RelaxSpot da fogueira disponível para interação")
+	fire_bench.interact(_player)
+	check(_player.current_state == PlayerController.PlayerState.SITTING_RELAX, "Interact no RelaxSpot senta o jogador")
+	_player.stand_up_from_relax_spot()
+	await wait_physics_frames(2)
+	check(_player.sit_in_relax_spot(fire_bench), "Jogador senta em RelaxSpot da Fogueira Coletiva")
+	check(_player.current_state == PlayerController.PlayerState.SITTING_RELAX, "Estado transita para SITTING_RELAX")
+	check(fire_bench.occupant == _player and not fire_bench.can_interact(_player), "RelaxSpot registra occupant e bloqueia 2º ocupante")
+
+	_player.toggle_view_mode()
+	await wait_physics_frames(4)
+	check(_player.is_third_person, "Alternância 1ª <-> 3ª pessoa funciona sentado")
+	_player.set_camera_orbit_yaw(deg_to_rad(145.0))
+	await wait_frames(3)
+	await take_shot("camp_06_firepit_sit")
+	_player.set_camera_orbit_yaw(0.0)
+
+	_player.needs.energy = 45.0
+	_player.needs.comfort = 40.0
+	check(_player.relax_one_hour(), "Ação rápida 'Relaxar 1 hora' dispara corretamente")
+	check(_player.needs.energy > 55.0 and _player.needs.comfort > 60.0, "Relaxar 1 hora recupera energia e conforto")
+
+	check(_player.stand_up_from_relax_spot(), "Jogador levanta do banco da fogueira")
+	await wait_physics_frames(4)
+	check(_player.current_state == PlayerController.PlayerState.ON_FOOT, "Levantar retorna para ON_FOOT")
+	check(fire_bench.occupant == null and fire_bench.can_interact(_player), "RelaxSpot libera occupant ao levantar")
+	check(_player.global_position.y >= ValleyLayout.CONVIVENCIA_Y - 0.15, "Jogador sai em ExitAnchor acima do chão sem atravessar terreno")
+
+	# 2) Deitar na Rede do Redário + balanço suave
+	var hammock: RelaxSpot = null
+	for rs: RelaxSpot in _world.village.relax_spots:
+		if rs.spot_kind == &"hammock":
+			hammock = rs
+			break
+	check(hammock != null, "Rede interativa encontrada no Redário")
+	if hammock != null:
+		check(_player.sit_in_relax_spot(hammock), "Jogador deita na rede do Redário")
+		await wait_physics_frames(25)
+		check(absf(hammock.get_current_sway()) > 0.005, "Rede balança suavemente enquanto ocupada")
+		_player.set_view_mode(true, true)
+		_player.set_camera_orbit_yaw(deg_to_rad(65.0))
+		await wait_frames(3)
+		await take_shot("camp_07_hammock_relax")
+		_player.set_camera_orbit_yaw(0.0)
+		check(_player.stand_up_from_relax_spot(), "Jogador levanta da rede")
+		await wait_physics_frames(3)
+		check(_player.current_state == PlayerController.PlayerState.ON_FOOT, "Sair da rede retorna para ON_FOOT")
+
+	# 3) Banco do Mirante da Serra
+	var overlook: RelaxSpot = _world.campground_details.overlook_bench
+	check(_player.sit_in_relax_spot(overlook), "Jogador senta no Banco do Mirante")
+	_player.set_view_mode(false, true)
+	await wait_frames(3)
+	await take_shot("camp_08_overlook_bench")
+	check(_player.stand_up_from_relax_spot(), "Jogador levanta no deck do Mirante")
+	await wait_physics_frames(3)
+	check(
+		_player.global_position.y >= _world.height_at(_player.global_position.x, _player.global_position.z) - 0.1,
+		"Levantar no Mirante pousa em segurança sobre o deck de madeira"
+	)

@@ -222,6 +222,8 @@ func populate(parent: Node3D, terrain: TerrainGenerator, layout: ValleyLayout) -
 			continue
 		if _inside_convivencia_core(cx, cz, layout):
 			continue
+		if Vector2(cx - 59.2, cz + 51.4).length() < 4.6:
+			continue
 		if terrain.slope_at(cx, cz) > 0.48:
 			continue
 
@@ -329,6 +331,8 @@ func _can_place_understory(
 		return false
 	if _inside_convivencia_core(x, z, layout):
 		return false
+	if Vector2(x - 59.2, z + 51.4).length() < 4.6:
+		return false
 	if layout.village_rect_distance(x, z) < 2.2:
 		return false
 	if terrain.slope_at(x, z) > 0.50:
@@ -353,6 +357,8 @@ func _can_place_rock(x: float, z: float, terrain: TerrainGenerator, layout: Vall
 	if _inside_scenic_clearing(x, z, layout, 0.68):
 		return false
 	if _inside_convivencia_core(x, z, layout):
+		return false
+	if Vector2(x - 59.2, z + 51.4).length() < 4.6:
 		return false
 	if layout.village_rect_distance(x, z) < 2.5:
 		return false

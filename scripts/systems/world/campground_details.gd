@@ -5,6 +5,7 @@ extends Node3D
 
 const DECK_HEIGHT: float = 0.16
 
+var overlook_bench: RelaxSpot = null
 var _built: bool = false
 
 
@@ -273,12 +274,39 @@ func _build_overlook_deck(terrain: TerrainGenerator) -> void:
 
 	# Plataforma elevada com base descendo na encosta
 	_add_solid_part(deck_root, deck_body, Vector3(0.0, -0.32, 0.0), Vector3(6.8, 0.96, 4.8), mat_deck)
-	# Guarda-corpo frontal (-Z) e laterais encaixados com recuo de 1-2 cm nas bordas (zero coplanaridade)
-	_add_solid_part(deck_root, rail_body, Vector3(0.0, 0.63, -2.30), Vector3(6.76, 0.98, 0.18), mat_post)
-	_add_solid_part(deck_root, rail_body, Vector3(-3.29, 0.63, 0.085), Vector3(0.18, 0.98, 4.59), mat_post)
-	_add_solid_part(deck_root, rail_body, Vector3(3.29, 0.63, 0.085), Vector3(0.18, 0.98, 4.59), mat_post)
-	# Banco de contemplação voltado para a vista
-	_add_solid_part(deck_root, rail_body, Vector3(0.0, 0.42, 0.8), Vector3(2.6, 0.46, 0.65), mat_deck)
+	# Guarda-corpo vazado (mourões + travessas) preservando colisão sólida sem tapar a vista panorâmica
+	_add_rail_collider(rail_body, Vector3(0.0, 0.63, -2.30), Vector3(6.76, 0.98, 0.18))
+	_add_rail_collider(rail_body, Vector3(-3.29, 0.63, 0.085), Vector3(0.18, 0.98, 4.59))
+	_add_rail_collider(rail_body, Vector3(3.29, 0.63, 0.085), Vector3(0.18, 0.98, 4.59))
+	for rx: float in [-3.28, -1.10, 1.10, 3.28]:
+		_add_visual_box(deck_root, Vector3(rx, 0.62, -2.30), Vector3(0.16, 0.96, 0.16), mat_post)
+	for rz: float in [-0.70, 0.85, 2.30]:
+		_add_visual_box(deck_root, Vector3(-3.28, 0.62, rz), Vector3(0.16, 0.96, 0.16), mat_post)
+		_add_visual_box(deck_root, Vector3(3.28, 0.62, rz), Vector3(0.16, 0.96, 0.16), mat_post)
+	_add_visual_box(deck_root, Vector3(0.0, 1.06, -2.30), Vector3(6.74, 0.10, 0.14), mat_post)
+	_add_visual_box(deck_root, Vector3(0.0, 0.62, -2.30), Vector3(6.58, 0.08, 0.10), mat_post)
+	_add_visual_box(deck_root, Vector3(-3.28, 1.06, 0.0), Vector3(0.14, 0.10, 4.44), mat_post)
+	_add_visual_box(deck_root, Vector3(3.28, 1.06, 0.0), Vector3(0.14, 0.10, 4.44), mat_post)
+	# Banco de contemplação voltado para a vista (RelaxSpot reutilizável)
+	overlook_bench = RelaxSpot.new()
+	overlook_bench.name = "OverlookBench"
+	overlook_bench.position = Vector3(0.0, 0.16, 0.8)
+	overlook_bench.interact_offset = Vector3(0.0, 0.42, 0.0)
+	deck_root.add_child(overlook_bench)
+	_add_visual_box(overlook_bench, Vector3(0.0, 0.26, 0.0), Vector3(2.6, 0.46, 0.65), mat_deck)
+	overlook_bench.configure(&"bench", "[E] Sentar no Banco do Mirante", 8.0, 0.0, false, Vector3(0.0, 0.49, 0.0), 0.0, Vector3(0.0, 0.05, -0.78))
+	var bench_body := StaticBody3D.new()
+	bench_body.name = "OverlookBenchCollision"
+	bench_body.collision_layer = PhysicsLayers.PROPS_LOW
+	bench_body.collision_mask = 0
+	var bcol := CollisionShape3D.new()
+	var bshape := BoxShape3D.new()
+	bshape.size = Vector3(2.6, 0.46, 0.65)
+	bcol.shape = bshape
+	bcol.position = Vector3(0.0, 0.23, 0.0)
+	bench_body.add_child(bcol)
+	overlook_bench.add_child(bench_body)
+	overlook_bench.solid_body = bench_body
 
 
 func _build_road_edging_and_trail_steps(terrain: TerrainGenerator, layout: ValleyLayout) -> void:
@@ -435,6 +463,10 @@ func _add_solid_part(
 	parent: Node3D, body: StaticBody3D, pos: Vector3, size: Vector3, mat: StandardMaterial3D
 ) -> void:
 	_add_visual_box(parent, pos, size, mat)
+	_add_rail_collider(body, pos, size)
+
+
+func _add_rail_collider(body: StaticBody3D, pos: Vector3, size: Vector3) -> void:
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
