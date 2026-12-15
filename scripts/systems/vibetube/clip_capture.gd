@@ -15,6 +15,7 @@ var _camp: CampManager = null
 var _lighting: WorldLighting = null
 var _weather: WeatherSystem = null
 var _ambience: AmbienceDirector = null
+var _juice: AtmosphereJuice = null
 var _clip_seq: int = 1
 
 
@@ -24,7 +25,8 @@ func setup(
 	camp: CampManager,
 	lighting: WorldLighting,
 	weather: WeatherSystem,
-	ambience: AmbienceDirector
+	ambience: AmbienceDirector,
+	juice: AtmosphereJuice = null
 ) -> void:
 	_world = world
 	_player = player
@@ -32,6 +34,11 @@ func setup(
 	_lighting = lighting
 	_weather = weather
 	_ambience = ambience
+	_juice = juice
+
+
+func set_atmosphere_juice(juice: AtmosphereJuice) -> void:
+	_juice = juice
 
 
 func sync_sequence_from_simulator() -> void:
@@ -182,13 +189,40 @@ func inspect_current_frame() -> Dictionary:
 			labels.append("Noite na Mata")
 			points += 12.0
 
-	# 4) Evento noturno raro ativo (grande boost!)
+	# 4) Evento noturno raro ativo + Vagalumes + Estrela Cadente (grande boost!)
 	if _ambience != null and _ambience.is_rare_event_recent(16.0):
 		tags.append(&"rare_night_moment")
 		tags.append(_ambience.last_rare_event_id)
 		labels.append("Som Raro da Mata!")
 		points += 34.0
 		has_rare = true
+
+	if _juice != null and _juice.is_fireflies_active():
+		var ff_targets: Array[Vector3] = []
+		for ff_pos: Vector3 in _juice.get_firefly_cluster_positions():
+			if pos.distance_to(ff_pos) <= 26.0:
+				ff_targets.append(ff_pos)
+		if not ff_targets.is_empty():
+			var eval_ff: Dictionary = _evaluate_targets(cam_origin, cam_forward, ff_targets, space, exclude_rids, 1.8)
+			var ff_dot: float = float(eval_ff["dot"])
+			if bool(eval_ff["blocked"]) and ff_dot >= FRAMING_MIN_DOT:
+				framing_blocked = true
+			if bool(eval_ff["visible"]) and ff_dot >= FRAMING_MIN_DOT:
+				tags.append(&"fireflies")
+				labels.append("Vagalumes")
+				points += 22.0
+				best_dot = maxf(best_dot, ff_dot)
+				if ff_dot >= FRAMING_PERFECT_DOT:
+					framing_perfect = true
+
+	if _juice != null and _juice.is_shooting_star_recent(AtmosphereJuice.SHOOTING_STAR_WINDOW_SEC):
+		if not _player.is_sheltered or cam_forward.y > -0.25:
+			tags.append(&"shooting_star")
+			labels.append("★ Estrela Cadente!")
+			points += 45.0
+			has_rare = true
+			if cam_forward.y >= 0.15:
+				framing_perfect = true
 
 	# 5) Veículo/estrada
 	if _world != null and _world.get_surface_mask() != null:

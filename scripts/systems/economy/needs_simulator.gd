@@ -73,6 +73,15 @@ func apply_sleep(hours_slept: float, shelter_quality: float = 1.0) -> void:
 	hunger = clampf(hunger - h * 1.4, MIN_VALUE, MAX_VALUE)
 
 
+## Avança 1 hora de descanso relaxado (banco/rede), recuperando energia e conforto.
+func apply_relax_hour(comfort_rate: float = 8.0, warm: bool = false) -> void:
+	var energy_gain: float = 14.0 + (4.0 if warm else 0.0)
+	var comfort_gain: float = clampf(comfort_rate * 2.4 + (7.5 if warm else 0.0), 8.0, 42.0)
+	energy = clampf(energy + energy_gain, MIN_VALUE, MAX_VALUE)
+	comfort = clampf(comfort + comfort_gain, MIN_VALUE, MAX_VALUE)
+	hunger = clampf(hunger - 2.2, MIN_VALUE, MAX_VALUE)
+
+
 func spend_energy(amount: float) -> void:
 	energy = clampf(energy - maxf(amount, 0.0), MIN_VALUE, MAX_VALUE)
 

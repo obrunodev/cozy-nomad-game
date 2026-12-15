@@ -6,9 +6,12 @@ extends RefCounted
 const EYE_HEIGHT_FOOT: float = 1.56
 const EYE_HEIGHT_BIKE: float = 1.62
 const EYE_HEIGHT_CAR: float = 1.85
+const EYE_HEIGHT_RELAX_BENCH: float = 0.82
+const EYE_HEIGHT_RELAX_HAMMOCK: float = 0.56
 const SPRING_LEN_FOOT: float = 3.6
 const SPRING_LEN_BIKE: float = 4.4
 const SPRING_LEN_CAR: float = 5.8
+const SPRING_LEN_RELAX: float = 3.2
 const ALL_RENDER_LAYERS: int = 1048575
 
 var camera_pivot: Node3D = null
@@ -53,7 +56,13 @@ func apply_fov() -> void:
 		camera.fov = clampf(GameSettings.fov, 58.0, 92.0)
 
 
-func configure_target(state: int, is_third_person: bool, instant: bool, bike_pitch: float = 0.0) -> void:
+func configure_target(
+	state: int,
+	is_third_person: bool,
+	instant: bool,
+	bike_pitch: float = 0.0,
+	relax_kind: StringName = &""
+) -> void:
 	if camera_pivot == null or camera_spring == null or camera == null:
 		return
 
@@ -62,6 +71,11 @@ func configure_target(state: int, is_third_person: bool, instant: bool, bike_pit
 		eye_y = EYE_HEIGHT_BIKE
 	elif state == PlayerController.PlayerState.DRIVING_VEHICLE:
 		eye_y = EYE_HEIGHT_CAR if is_third_person else 1.22
+	elif state == PlayerController.PlayerState.SITTING_RELAX:
+		if is_third_person:
+			eye_y = 0.85
+		else:
+			eye_y = EYE_HEIGHT_RELAX_HAMMOCK if relax_kind == &"hammock" else EYE_HEIGHT_RELAX_BENCH
 
 	var target_len: float = 0.0
 	if is_third_person:
@@ -69,6 +83,8 @@ func configure_target(state: int, is_third_person: bool, instant: bool, bike_pit
 			target_len = SPRING_LEN_CAR
 		elif state == PlayerController.PlayerState.RIDING_BIKE:
 			target_len = SPRING_LEN_BIKE
+		elif state == PlayerController.PlayerState.SITTING_RELAX:
+			target_len = SPRING_LEN_RELAX
 		else:
 			target_len = SPRING_LEN_FOOT
 
@@ -103,7 +119,8 @@ func step(
 	on_floor: bool,
 	horiz_speed: float,
 	gait_phase: float,
-	bike_pitch: float
+	bike_pitch: float,
+	sway_roll: float = 0.0
 ) -> void:
 	var cam_t: float = 1.0 - exp(-11.0 * delta)
 	_current_spring_len = lerpf(_current_spring_len, _target_spring_len, cam_t)
@@ -123,6 +140,9 @@ func step(
 		_orbit_idle_timer += delta
 		if _orbit_idle_timer > 1.1 and veh_moving and not menu_open:
 			orbit_yaw = lerpf(orbit_yaw, 0.0, 1.0 - exp(-2.8 * delta))
+	elif state == PlayerController.PlayerState.SITTING_RELAX:
+		if not is_third_person:
+			orbit_yaw = clampf(orbit_yaw, deg_to_rad(-115.0), deg_to_rad(115.0))
 	elif state != PlayerController.PlayerState.ON_FOOT or not is_third_person:
 		orbit_yaw = 0.0
 
@@ -146,7 +166,7 @@ func step(
 	if camera_pivot != null:
 		var bike_fp_z: float = -0.06 if (state == PlayerController.PlayerState.RIDING_BIKE and not is_third_person) else 0.0
 		camera_pivot.position = Vector3(_head_bob_offset.x, _current_eye_y + step_smooth_y + _head_bob_offset.y, bike_fp_z)
-		apply_angles(state, is_third_person, bike_pitch)
+		apply_angles(state, is_third_person, bike_pitch, sway_roll)
 
 	if camera_spring != null and camera != null:
 		var probe_z: float = camera_spring.get_hit_length()
@@ -158,7 +178,7 @@ func step(
 		camera.position.z = _smoothed_cam_z
 
 
-func apply_angles(state: int, is_third_person: bool, bike_pitch: float = 0.0) -> void:
+func apply_angles(state: int, is_third_person: bool, bike_pitch: float = 0.0, sway_roll: float = 0.0) -> void:
 	if camera_pivot == null:
 		return
 	var extra_pitch: float = 0.0
@@ -167,4 +187,5 @@ func apply_angles(state: int, is_third_person: bool, bike_pitch: float = 0.0) ->
 	var clamped_x: float = clampf(
 		pitch + _current_pitch_offset + extra_pitch, deg_to_rad(-72.0), deg_to_rad(55.0)
 	)
-	camera_pivot.rotation = Vector3(clamped_x, orbit_yaw, 0.0)
+	var roll_z: float = sway_roll * 0.35 if (state == PlayerController.PlayerState.SITTING_RELAX and not is_third_person) else 0.0
+	camera_pivot.rotation = Vector3(clamped_x, orbit_yaw, roll_z)

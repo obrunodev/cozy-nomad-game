@@ -15,6 +15,7 @@ var prop_scatter: PropScatter = null
 var campground_details: CampgroundDetails = null
 var bridge: ValleyBridge = null
 var village: VillageDistrict = null
+var wildlife: AmbientWildlife = null
 var scenic_nodes: Array[ScenicSpot] = []
 var terrain_body: StaticBody3D = null
 var terrain_mesh_instance: MeshInstance3D = null
@@ -51,6 +52,7 @@ func build_world() -> void:
 	_build_campground_details()
 	_build_scenic_spots()
 	_build_vegetation()
+	_build_wildlife()
 
 
 func get_surface_mask() -> SurfaceMask:
@@ -207,3 +209,10 @@ func _build_vegetation() -> void:
 
 	prop_scatter = PropScatter.new()
 	prop_scatter.populate(veg_root, terrain, layout)
+
+
+func _build_wildlife() -> void:
+	wildlife = AmbientWildlife.new()
+	wildlife.name = "AmbientWildlife"
+	add_child(wildlife)
+	wildlife.setup(terrain, layout, prop_scatter)

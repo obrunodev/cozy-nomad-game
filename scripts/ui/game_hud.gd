@@ -160,6 +160,8 @@ func _refresh_immediately() -> void:
 		prompt_text = "[E] Desmontar · [Espaço] Saltinho · [H] Campainha · [L] Farol"
 	elif _player.current_state == PlayerController.PlayerState.DRIVING_VEHICLE:
 		prompt_text = "[E] Sair do veículo"
+	elif _player.current_state == PlayerController.PlayerState.SITTING_RELAX:
+		prompt_text = "[R] Relaxar 1 hora · [E / Espaço / WASD] Levantar · [V] Câmera · [Tab] VibeTube"
 	elif _player.current_state == PlayerController.PlayerState.ON_FOOT and _player.interaction != null:
 		prompt_text = _player.interaction.current_prompt
 
@@ -317,8 +319,8 @@ func _build_layout() -> void:
 	_prompt_panel.anchor_right = 0.5
 	_prompt_panel.anchor_top = 1.0
 	_prompt_panel.anchor_bottom = 1.0
-	_prompt_panel.offset_left = -255.0
-	_prompt_panel.offset_right = 255.0
+	_prompt_panel.offset_left = -335.0
+	_prompt_panel.offset_right = 335.0
 	_prompt_panel.offset_top = -98.0
 	_prompt_panel.offset_bottom = -60.0
 	_prompt_panel.add_theme_stylebox_override("panel", _make_panel_style())

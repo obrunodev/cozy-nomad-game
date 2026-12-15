@@ -517,3 +517,22 @@ func _test_full_session_save_and_reload() -> void:
 		and _session.village_manager.job_board.active_job.job_id == &"job_overlook_cargo",
 		"Reload preserva bico Tier 1 ativo"
 	)
+
+	# Salvar sentado em RelaxSpot deve serializar como ON_FOOT em ExitAnchor seguro!
+	var bench: RelaxSpot = _session.world.village.relax_spots[0]
+	var sit_save_path: String = temp_user_path("test_sit_save", "json")
+	_session.player.enter_state(PlayerController.PlayerState.ON_FOOT)
+	_session.player.teleport_to(bench.get_safe_exit_position(_session.world.get_world_3d()), 0.0)
+	check(_session.player.sit_in_relax_spot(bench), "Senta em RelaxSpot antes de salvar")
+	var saved_sit: Dictionary[String, Variant] = _session.serialize_session()
+	var saved_player: Dictionary = saved_sit["player"] as Dictionary
+	check(String(saved_player["state"]) == "ON_FOOT", "Salvar sentado serializa estado como ON_FOOT")
+	var expected_exit: Vector3 = bench.get_safe_exit_position(_session.world.get_world_3d())
+	var sp_arr: Array = saved_player["position"] as Array
+	var saved_p := Vector3(float(sp_arr[0]), float(sp_arr[1]), float(sp_arr[2]))
+	check(
+		saved_p.distance_to(expected_exit) <= 0.15,
+		"Salvar sentado serializa posição segura de ExitAnchor (dist=%.3f)" % saved_p.distance_to(expected_exit)
+	)
+	check(_session.save_session(sit_save_path) == OK, "Save sentado gravado em disco sem erro")
+	_session.player.stand_up_from_relax_spot()

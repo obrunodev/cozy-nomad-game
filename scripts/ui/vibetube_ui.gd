@@ -21,6 +21,7 @@ var _morning_modal: VibeTubeMorningModal = null
 
 var _active_tab: StringName = &"studio"
 var _prev_state_before_camera: PlayerController.PlayerState = PlayerController.PlayerState.ON_FOOT
+var _prev_view_before_camera: bool = false
 
 
 func _ready() -> void:
@@ -132,10 +133,15 @@ func open_viewfinder() -> void:
 	_studio_panel.visible = false
 	_viewfinder.reset_hold()
 	_player.set_ui_menu_open(&"vibetube", false)
-	if _player.current_state != PlayerController.PlayerState.CAMERA_MODE:
+	if _player.current_state == PlayerController.PlayerState.SITTING_RELAX:
+		_prev_state_before_camera = PlayerController.PlayerState.SITTING_RELAX
+		_prev_view_before_camera = _player.is_third_person
+		_player.set_view_mode(false, true)
+	elif _player.current_state != PlayerController.PlayerState.CAMERA_MODE:
 		_prev_state_before_camera = _player.current_state
 		if _prev_state_before_camera == PlayerController.PlayerState.ON_FOOT:
 			_player.enter_state(PlayerController.PlayerState.CAMERA_MODE)
+	_player.set_camera_overlay_active(true)
 	_viewfinder.visible = true
 
 
@@ -144,8 +150,12 @@ func open_studio(tab_id: StringName = &"studio") -> void:
 		return
 	_viewfinder.visible = false
 	_viewfinder.reset_hold()
+	_player.set_camera_overlay_active(false)
 	if _player.current_state == PlayerController.PlayerState.CAMERA_MODE:
 		_player.enter_state(_prev_state_before_camera)
+	elif _prev_state_before_camera == PlayerController.PlayerState.SITTING_RELAX and _player.current_state == PlayerController.PlayerState.SITTING_RELAX:
+		_player.set_view_mode(_prev_view_before_camera, true)
+		_prev_state_before_camera = PlayerController.PlayerState.ON_FOOT
 	_studio_panel.visible = true
 	_player.set_ui_menu_open(&"vibetube", true)
 	select_phone_tab(tab_id)
@@ -206,9 +216,13 @@ func close_all() -> void:
 	if _studio_panel != null:
 		_studio_panel.visible = false
 	if _player != null:
+		_player.set_camera_overlay_active(false)
 		_player.set_ui_menu_open(&"vibetube", false)
 		if _player.current_state == PlayerController.PlayerState.CAMERA_MODE:
 			_player.enter_state(_prev_state_before_camera)
+		elif _prev_state_before_camera == PlayerController.PlayerState.SITTING_RELAX and _player.current_state == PlayerController.PlayerState.SITTING_RELAX:
+			_player.set_view_mode(_prev_view_before_camera, true)
+			_prev_state_before_camera = PlayerController.PlayerState.ON_FOOT
 
 
 func _refresh_active_tab() -> void:

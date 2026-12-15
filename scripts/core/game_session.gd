@@ -20,6 +20,8 @@ var camp_manager: CampManager = null
 var lighting: WorldLighting = null
 var weather: WeatherSystem = null
 var ambience: AmbienceDirector = null
+var atmosphere_juice: AtmosphereJuice = null
+var music_stinger: CozyMusicStinger = null
 var village_manager: VillageManager = null
 var clip_capture: ClipCapture = null
 var journal: NomadJournal = NomadJournal.new()
@@ -105,6 +107,14 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	add_child(ambience)
 	ambience.setup(world.layout, world.get_surface_mask(), lighting, weather, player)
 
+	if world.wildlife != null:
+		world.wildlife.bind_player(player)
+
+	atmosphere_juice = AtmosphereJuice.new()
+	atmosphere_juice.name = "AtmosphereJuice"
+	add_child(atmosphere_juice)
+	atmosphere_juice.setup(world, player, camp_manager, lighting, weather)
+
 	village_manager = VillageManager.new()
 	village_manager.name = "VillageManager"
 	add_child(village_manager)
@@ -117,10 +127,16 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	clip_capture = ClipCapture.new()
 	clip_capture.name = "ClipCapture"
 	add_child(clip_capture)
-	clip_capture.setup(world, player, camp_manager, lighting, weather, ambience)
+	clip_capture.setup(world, player, camp_manager, lighting, weather, ambience, atmosphere_juice)
 	camp_manager.sleep_completed.connect(_on_day_slept_vibetube)
 	camp_manager.sleep_completed.connect(_on_sleep_completed_progression)
 	camp_manager.recipe_cooked.connect(_on_recipe_cooked_journal)
+
+	music_stinger = CozyMusicStinger.new()
+	music_stinger.name = "CozyMusicStinger"
+	add_child(music_stinger)
+	music_stinger.setup(world, player, camp_manager, lighting, clip_capture)
+	player.relax_hour_requested.connect(_on_player_relax_hour)
 
 	village_manager.set_progression_sources(journal, clip_capture.simulator, lighting)
 
@@ -232,6 +248,16 @@ func serialize_session() -> Dictionary[String, Variant]:
 		var sp: Vector3 = camp_manager.active_stove.global_position
 		camp_dict["stove"] = {"pos": [sp.x, sp.z], "yaw": camp_manager.active_stove.global_rotation.y}
 
+	var p_pos: Vector3 = player.global_position
+	var p_yaw: float = player.get_aim_yaw()
+	if (
+		player.current_state == PlayerController.PlayerState.SITTING_RELAX
+		and player.active_relax_spot != null
+		and is_instance_valid(player.active_relax_spot)
+	):
+		p_pos = player.active_relax_spot.get_safe_exit_position(player.get_world_3d())
+		p_yaw = player.active_relax_spot.get_seat_world_yaw()
+
 	var state: Dictionary[String, Variant] = {
 		"version": SaveSystem.SCHEMA_VERSION,
 		"day": lighting.day_count,
@@ -245,8 +271,8 @@ func serialize_session() -> Dictionary[String, Variant]:
 			"comfort": player.needs.comfort,
 		},
 		"player": {
-			"position": [player.global_position.x, player.global_position.y, player.global_position.z],
-			"yaw": player.get_aim_yaw(),
+			"position": [p_pos.x, p_pos.y, p_pos.z],
+			"yaw": p_yaw,
 			"state": "ON_FOOT",
 		},
 		"bicycle": {
@@ -347,6 +373,20 @@ func apply_saved_state(state: Dictionary[String, Variant]) -> void:
 			if spos.size() >= 2 and camp_manager.active_stove == null:
 				player.inventory.add_item(&"camp_stove", 1)
 				camp_manager.place_at(&"camp_stove", Vector2(float(spos[0]), float(spos[1])), float(sd.get("yaw", 0.0)))
+
+
+func _on_player_relax_hour(_spot: RelaxSpot) -> void:
+	if lighting != null:
+		var next_h: float = lighting.hour + 1.0
+		var next_d: int = lighting.day_count
+		if next_h >= 24.0:
+			next_h -= 24.0
+			next_d += 1
+		lighting.set_time(next_d, next_h)
+		if weather != null:
+			weather.sync_to_forecast(false)
+	if hud != null:
+		hud.show_toast("Você relaxou por 1 hora (+Energia, +Conforto)", 2.8)
 
 
 func _on_vehicle_purchased(vehicle_id: StringName) -> void:

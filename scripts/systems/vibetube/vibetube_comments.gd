@@ -74,6 +74,16 @@ const TAG_TEMPLATES: Dictionary[StringName, Array] = {
 	&"camp_tent": [
 		"Setup da barraca tá ficando cada vez mais aconchegante!",
 	],
+	&"fireflies": [
+		"Os vagalumes piscando perto da água deixaram esse vídeo mágico!",
+		"Parece cena de filme com esses vagalumes iluminando a mata!",
+		"Luzinhas naturais dos vagalumes + som de grilo = perfeição.",
+	],
+	&"shooting_star": [
+		"ESPERA!! EU VI UMA ESTRELA CADENTE NO CÉU?! LENDÁRIO!!",
+		"Que sorte absurda pegar uma estrela cadente gravando ao vivo!",
+		"Voltei o vídeo três vezes só pra admirar essa estrela cadente!",
+	],
 }
 
 const LOW_COMFORT_TEMPLATES: Array[String] = [
@@ -144,6 +154,9 @@ func generate_comments(
 	if comfort_ratio < 0.40:
 		for txt: String in LOW_COMFORT_TEMPLATES:
 			priority_candidates.append({"text": txt, "tag": "low_comfort"})
+	if video.tags.has(&"shooting_star"):
+		for txt: String in TAG_TEMPLATES[&"shooting_star"]:
+			priority_candidates.append({"text": txt, "tag": "shooting_star"})
 	if video.tags.has(&"rare_night_moment"):
 		for txt: String in TAG_TEMPLATES[&"rare_night_moment"]:
 			priority_candidates.append({"text": txt, "tag": "rare_night_moment"})
@@ -153,7 +166,7 @@ func generate_comments(
 
 	var secondary_candidates: Array[Dictionary] = []
 	for t: StringName in video.tags:
-		if t == &"rare_night_moment":
+		if t == &"rare_night_moment" or t == &"shooting_star":
 			continue
 		if TAG_TEMPLATES.has(t):
 			for txt: String in (TAG_TEMPLATES[t] as Array):

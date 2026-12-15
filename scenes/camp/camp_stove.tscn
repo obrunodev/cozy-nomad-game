@@ -1,4 +1,4 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/entities/camp_stove.gd" id="1_stove"]
 
@@ -11,6 +11,15 @@ radius = 0.14
 height = 0.28
 radial_segments = 6
 rings = 4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ember_spark"]
+shading_mode = 0
+albedo_color = Color(1, 0.62, 0.18, 1)
+disable_fog = true
+
+[sub_resource type="BoxMesh" id="BoxMesh_ember_spark"]
+material = SubResource("StandardMaterial3D_ember_spark")
+size = Vector3(0.035, 0.035, 0.035)
 
 [node name="CampStove" type="Node3D"]
 script = ExtResource("1_stove")
@@ -49,3 +58,20 @@ initial_velocity_max = 0.85
 scale_amount_min = 0.6
 scale_amount_max = 1.5
 color = Color(0.88, 0.87, 0.84, 0.45)
+
+[node name="EmberSparks" type="CPUParticles3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.44, 0)
+cast_shadow = 0
+amount = 10
+lifetime = 1.25
+mesh = SubResource("BoxMesh_ember_spark")
+emission_shape = 1
+emission_sphere_radius = 0.22
+direction = Vector3(0, 1, 0)
+spread = 22.0
+gravity = Vector3(0, 0.35, 0)
+initial_velocity_min = 0.65
+initial_velocity_max = 1.35
+scale_amount_min = 0.5
+scale_amount_max = 1.2
