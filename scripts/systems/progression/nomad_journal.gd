@@ -53,6 +53,7 @@ const RECIPE_IDS: Array[StringName] = [
 	&"morning_coffee",
 	&"berry_herb_tea",
 	&"roasted_marshmallow",
+	&"grilled_fish",
 ]
 
 const RECIPE_NAMES: Dictionary[StringName, String] = {
@@ -63,6 +64,23 @@ const RECIPE_NAMES: Dictionary[StringName, String] = {
 	&"morning_coffee": "Café Coado da Manhã",
 	&"berry_herb_tea": "Chá de Amoras & Ervas",
 	&"roasted_marshmallow": "Marshmallow na Brasa",
+	&"grilled_fish": "Peixe Grelhado na Brasa",
+}
+
+const FISH_IDS: Array[StringName] = [
+	&"fish_lambari",
+	&"fish_tilapia",
+	&"fish_trout",
+	&"fish_catfish",
+	&"fish_golden_carp",
+]
+
+const FISH_NAMES: Dictionary[StringName, String] = {
+	&"fish_lambari": "Lambari Prateado",
+	&"fish_tilapia": "Tilápia do Riacho",
+	&"fish_trout": "Truta da Nascente",
+	&"fish_catfish": "Bagre Noturno",
+	&"fish_golden_carp": "Carpa Dourada",
 }
 
 const LOT_IDS: Array[StringName] = [
@@ -91,6 +109,7 @@ var recipes_cooked: Array[StringName] = []
 var recipes_mastered: Array[StringName] = []
 var lots_slept: Array[StringName] = []
 var fish_caught: Array[StringName] = []
+var fish_best_cm: Dictionary[StringName, float] = {}
 var milestones: Array[StringName] = []
 var nights_slept: int = 0
 
@@ -102,6 +121,7 @@ func clear() -> void:
 	recipes_mastered.clear()
 	lots_slept.clear()
 	fish_caught.clear()
+	fish_best_cm.clear()
 	milestones.clear()
 	nights_slept = 0
 
@@ -194,13 +214,19 @@ func get_effective_nights_slept() -> int:
 	return maxi(nights_slept, lots_slept.size())
 
 
-func record_fish_caught(fish_id: StringName) -> bool:
+func record_fish_caught(fish_id: StringName, size_cm: float = 0.0) -> bool:
 	if fish_id.is_empty():
 		return false
+	if size_cm > 0.0 and not is_nan(size_cm) and not is_inf(size_cm):
+		fish_best_cm[fish_id] = maxf(float(fish_best_cm.get(fish_id, 0.0)), size_cm)
 	if fish_caught.has(fish_id):
 		return false
 	fish_caught.append(fish_id)
 	return true
+
+
+func get_fish_best_cm(fish_id: StringName) -> float:
+	return float(fish_best_cm.get(fish_id, 0.0))
 
 
 func record_milestone(milestone_id: StringName) -> bool:
@@ -225,6 +251,10 @@ func get_progress_counts() -> Dictionary:
 	var sounds_done: int = night_sounds_heard.size()
 	var recipes_done: int = recipes_cooked.size()
 	var lots_done: int = lots_slept.size()
+	var fish_done: int = 0
+	for fid: StringName in FISH_IDS:
+		if fish_caught.has(fid):
+			fish_done += 1
 
 	var total_possible: int = (
 		SPOT_IDS.size()
@@ -232,6 +262,7 @@ func get_progress_counts() -> Dictionary:
 		+ NIGHT_SOUND_IDS.size()
 		+ RECIPE_IDS.size()
 		+ LOT_IDS.size()
+		+ FISH_IDS.size()
 	)
 	var total_unlocked: int = (
 		mini(spots_discovered, SPOT_IDS.size())
@@ -239,6 +270,7 @@ func get_progress_counts() -> Dictionary:
 		+ mini(sounds_done, NIGHT_SOUND_IDS.size())
 		+ mini(recipes_done, RECIPE_IDS.size())
 		+ mini(lots_done, LOT_IDS.size())
+		+ fish_done
 	)
 
 	return {
@@ -252,6 +284,8 @@ func get_progress_counts() -> Dictionary:
 		"recipes_total": RECIPE_IDS.size(),
 		"lots_done": lots_done,
 		"lots_total": LOT_IDS.size(),
+		"fish_done": fish_done,
+		"fish_total": FISH_IDS.size(),
 		"total_unlocked": total_unlocked,
 		"total_possible": total_possible,
 	}
@@ -310,6 +344,10 @@ static func get_lot_name(lot_id: StringName) -> String:
 	return String(LOT_NAMES.get(lot_id, String(lot_id)))
 
 
+static func get_fish_name(fish_id: StringName) -> String:
+	return String(FISH_NAMES.get(fish_id, String(fish_id)))
+
+
 func to_dict() -> Dictionary[String, Variant]:
 	var spots_out: Dictionary[String, Variant] = {}
 	for sid: StringName in spots_conditions.keys():
@@ -321,6 +359,12 @@ func to_dict() -> Dictionary[String, Variant]:
 				conds_out.append(c_str)
 		spots_out[String(sid)] = conds_out
 
+	var fish_cm_out: Dictionary[String, float] = {}
+	for fid: StringName in fish_best_cm.keys():
+		var cm: float = float(fish_best_cm[fid])
+		if cm > 0.0 and not is_nan(cm) and not is_inf(cm):
+			fish_cm_out[String(fid)] = snappedf(cm, 0.1)
+
 	var out: Dictionary[String, Variant] = {
 		"spots_conditions": spots_out,
 		"night_sounds_heard": _sn_array_to_strings(night_sounds_heard),
@@ -328,6 +372,7 @@ func to_dict() -> Dictionary[String, Variant]:
 		"recipes_mastered": _sn_array_to_strings(recipes_mastered),
 		"lots_slept": _sn_array_to_strings(lots_slept),
 		"fish_caught": _sn_array_to_strings(fish_caught),
+		"fish_best_cm": fish_cm_out,
 		"milestones": _sn_array_to_strings(milestones),
 		"nights_slept": nights_slept,
 	}
@@ -363,6 +408,17 @@ func from_dict(data: Dictionary) -> void:
 	_load_sn_array(data.get("recipes_mastered", []), recipes_mastered, [])
 	_load_sn_array(data.get("lots_slept", []), lots_slept, [])
 	_load_sn_array(data.get("fish_caught", []), fish_caught, [])
+	var raw_fish_cm: Variant = data.get("fish_best_cm", null)
+	if raw_fish_cm is Dictionary:
+		var fdict: Dictionary = raw_fish_cm as Dictionary
+		for raw_fid: Variant in fdict.keys():
+			if raw_fid is String:
+				var fid_sn: StringName = StringName(String(raw_fid))
+				var raw_val: Variant = fdict[raw_fid]
+				if not fid_sn.is_empty() and (raw_val is float or raw_val is int):
+					var cm_val: float = float(raw_val)
+					if cm_val > 0.0 and not is_nan(cm_val) and not is_inf(cm_val):
+						fish_best_cm[fid_sn] = snappedf(cm_val, 0.1)
 	_load_sn_array(data.get("milestones", []), milestones, [])
 
 	var raw_nights: Variant = data.get("nights_slept", 0)

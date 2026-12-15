@@ -49,7 +49,7 @@ func open_market(tab: StringName = &"") -> void:
 	if is_fair and _market_tab == &"buy":
 		subtitle = "★ FEIRINHA DA CANTINA (-20% hoje!)\n" + subtitle
 	elif _market_tab == &"sell":
-		subtitle = "Transforme cogumelos, ervas, amoras e lenha em renda extra!\n" + subtitle
+		subtitle = "Transforme cogumelos, ervas, amoras, lenha e peixes em renda extra!\n" + subtitle
 	_show("Recepção & Cantina do Camping", subtitle)
 	_subtitle_label.modulate = Color(1.0, 0.90, 0.48) if (is_fair and _market_tab == &"buy") else Color(0.84, 0.82, 0.78)
 
@@ -104,13 +104,13 @@ func open_market(tab: StringName = &"") -> void:
 		for item: ItemData in _village.shop.catalog:
 			var have: int = _player.inventory.get_count(item.item_id)
 			var eff_price: int = _village.get_item_effective_price(item)
-			var is_igloo: bool = item.item_id == &"tent_igloo"
+			var is_unique_equip: bool = item.item_id == &"tent_igloo" or item.item_id == &"fishing_rod"
 			var can: bool = (
 				_player.needs.money >= eff_price
-				and (have == 0 if is_igloo else _player.inventory.free_units() >= 1)
+				and (have == 0 if is_unique_equip else _player.inventory.free_units() >= 1)
 			)
 			var iid: StringName = item.item_id
-			var suffix: String = " (Já adquirida)" if (is_igloo and have > 0) else " (na mochila: %d)" % have
+			var suffix: String = " (Já adquirida)" if (is_unique_equip and have > 0) else " (na mochila: %d)" % have
 			var price_txt: String = (
 				"$ %d (era $ %d)" % [eff_price, item.price]
 				if eff_price < item.price

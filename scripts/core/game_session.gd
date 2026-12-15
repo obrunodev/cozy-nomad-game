@@ -25,10 +25,12 @@ var music_stinger: CozyMusicStinger = null
 var village_manager: VillageManager = null
 var forage_manager: ForageManager = null
 var job_props: JobPropsController = null
+var fishing_controller: FishingController = null
 var clip_capture: ClipCapture = null
 var journal: NomadJournal = NomadJournal.new()
 
 var hud: GameHUD = null
+var fishing_hud: FishingHUD = null
 var camp_ui: CampUI = null
 var village_ui: VillageUI = null
 var vibetube_ui: VibeTubeUI = null
@@ -150,6 +152,15 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	add_child(music_stinger)
 	music_stinger.setup(world, player, camp_manager, lighting, clip_capture)
 	player.relax_hour_requested.connect(_on_player_relax_hour)
+
+	fishing_hud = FishingHUD.new()
+	fishing_hud.name = "FishingHUD"
+	add_child(fishing_hud)
+
+	fishing_controller = FishingController.new()
+	fishing_controller.name = "FishingController"
+	add_child(fishing_controller)
+	fishing_controller.setup(world, player, lighting, weather, journal, clip_capture, fishing_hud, hud)
 
 	village_manager.set_progression_sources(journal, clip_capture.simulator, lighting, clip_capture)
 
@@ -308,6 +319,8 @@ func serialize_session() -> Dictionary[String, Variant]:
 
 
 func apply_saved_state(state: Dictionary[String, Variant]) -> void:
+	if fishing_controller != null:
+		fishing_controller.cancel_fishing()
 	var fseed: int = maxi(1, int(state.get("forecast_seed", WeatherForecast.DEFAULT_SEED)))
 	weather.set_forecast_seed(fseed)
 	lighting.set_time(int(state.get("day", 1)), float(state.get("hour", 8.0)))

@@ -110,7 +110,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var placing: bool = _camp != null and not _camp.placing_kind.is_empty()
 		var vf_open: bool = _vibetube_ui != null and _vibetube_ui.is_viewfinder_open()
-		if not placing and not vf_open and not _player.has_open_ui_menu():
+		var fishing: bool = _player.current_state == PlayerController.PlayerState.FISHING
+		if not placing and not vf_open and not fishing and not _player.has_open_ui_menu():
 			open_pause_menu(&"pause")
 			get_viewport().set_input_as_handled()
 

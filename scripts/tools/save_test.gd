@@ -118,6 +118,7 @@ func _test_journal_and_forecast_persistence_and_legacy_compat() -> void:
 	j.record_night_sound(&"owl_call")
 	j.record_recipe_cooked(&"hot_ramen", true)
 	j.record_lot_slept(&"lote_01")
+	j.record_fish_caught(&"fish_golden_carp", 61.5)
 	j.record_night_slept()
 	j.record_night_slept()
 	j.record_milestone(NomadJournal.PHASE1_GOAL_MILESTONE_ID)
@@ -146,6 +147,8 @@ func _test_journal_and_forecast_persistence_and_legacy_compat() -> void:
 		"Receita cozinhada e caprichada restauradas do save"
 	)
 	check(j_restored.lots_slept.has(&"lote_01"), "Lote dormido restaurado do save")
+	check(j_restored.fish_caught.has(&"fish_golden_carp"), "Espécie de peixe restaurada do save")
+	check_near(j_restored.get_fish_best_cm(&"fish_golden_carp"), 61.5, 0.1, "Tamanho recorde de peixe restaurado do save")
 	check(j_restored.nights_slept == 2, "Contagem de noites dormidas restaurada do save")
 	check(j_restored.milestones.has(NomadJournal.PHASE1_GOAL_MILESTONE_ID), "Selo de meta restaurado do save")
 

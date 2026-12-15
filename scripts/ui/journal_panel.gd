@@ -115,15 +115,16 @@ func refresh(journal: NomadJournal, forecast: WeatherForecast, current_day: int,
 		active_journal.lots_slept,
 		[]
 	)
-	if active_journal.fish_caught.is_empty():
-		_fish_lbl.text = "Peixes do Riacho: Em breve (vara de pesca na próxima etapa)"
-		_fish_lbl.modulate = Color(0.68, 0.70, 0.72)
-	else:
-		var fish_names: PackedStringArray = PackedStringArray()
-		for fid: StringName in active_journal.fish_caught:
-			fish_names.append(String(fid))
-		_fish_lbl.text = "Peixes do Riacho (%d): %s" % [fish_names.size(), ", ".join(fish_names)]
-		_fish_lbl.modulate = Color(0.72, 0.92, 0.88)
+	var fish_lines: PackedStringArray = PackedStringArray([
+		"Peixes do Riacho (%d/%d):" % [int(counts["fish_done"]), int(counts["fish_total"])]
+	])
+	for fid: StringName in NomadJournal.FISH_IDS:
+		var caught: bool = active_journal.fish_caught.has(fid)
+		var best_cm: float = active_journal.get_fish_best_cm(fid)
+		var cm_txt: String = " (%.1f cm)" % best_cm if (caught and best_cm > 0.0) else ""
+		fish_lines.append("  %s %s%s" % ["✔" if caught else "○", NomadJournal.get_fish_name(fid), cm_txt])
+	_fish_lbl.text = "\n".join(fish_lines)
+	_fish_lbl.modulate = Color(0.76, 0.94, 0.88) if int(counts["fish_done"]) > 0 else Color(0.84, 0.84, 0.80)
 
 
 func _rebuild_weather_blocks(forecast: WeatherForecast, day_num: int, current_hour: float) -> void:

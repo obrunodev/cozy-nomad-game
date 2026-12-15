@@ -254,6 +254,22 @@ static func get_lantern_ignite_stream() -> AudioStreamWAV:
 	return _lantern_ignite_cache
 
 
+static func get_fishing_cast_stream() -> AudioStreamWAV:
+	return FishingAudioBank.get_cast_whoosh_stream()
+
+
+static func get_fishing_plop_randomizer() -> AudioStreamRandomizer:
+	return FishingAudioBank.get_plop_randomizer()
+
+
+static func get_fishing_bite_randomizer() -> AudioStreamRandomizer:
+	return FishingAudioBank.get_bite_splash_randomizer()
+
+
+static func get_fishing_reel_randomizer() -> AudioStreamRandomizer:
+	return FishingAudioBank.get_reel_click_randomizer()
+
+
 static func get_wind_loop() -> AudioStreamWAV:
 	return _build_filtered_noise_loop(3.0, 0.06, 0.35, 1001, true)
 

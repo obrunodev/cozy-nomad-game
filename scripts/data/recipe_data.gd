@@ -14,6 +14,7 @@ extends Resource
 @export var buff_id: StringName = &""
 @export var buff_duration_hours: float = 0.0
 @export var station_kind: StringName = &"stove"
+@export var ingredient_group: Array[StringName] = []
 
 
 static func make(
@@ -28,7 +29,8 @@ static func make(
 	p_extra_qty: int = 0,
 	p_buff_id: StringName = &"",
 	p_buff_hours: float = 0.0,
-	p_station: StringName = &"stove"
+	p_station: StringName = &"stove",
+	p_group: Array[StringName] = []
 ) -> RecipeData:
 	var r := RecipeData.new()
 	r.recipe_id = p_id
@@ -43,4 +45,5 @@ static func make(
 	r.buff_id = p_buff_id
 	r.buff_duration_hours = maxf(0.0, p_buff_hours)
 	r.station_kind = p_station
+	r.ingredient_group = p_group.duplicate()
 	return r

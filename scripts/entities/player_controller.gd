@@ -11,6 +11,7 @@ enum PlayerState {
 	CAMERA_MODE = 4,
 	UI_MENU = 5,
 	SITTING_RELAX = 6,
+	FISHING = 7,
 }
 
 signal state_changed(new_state: PlayerState)
@@ -32,6 +33,7 @@ const STATE_LABELS: Dictionary[int, String] = {
 	PlayerState.CAMERA_MODE: "Câmera",
 	PlayerState.UI_MENU: "Menu",
 	PlayerState.SITTING_RELAX: "Relaxando",
+	PlayerState.FISHING: "Pescando",
 }
 
 var current_state: PlayerState = PlayerState.ON_FOOT
@@ -48,6 +50,7 @@ var surface_mask: SurfaceMask = null
 var active_bike: Node3D = null
 var active_vehicle: Node3D = null
 var active_relax_spot: RelaxSpot = null
+var active_fishing: Node = null
 var is_sheltered: bool = false
 var is_raining: bool = false
 var near_campfire: bool = false
@@ -126,9 +129,17 @@ func get_aim_forward() -> Vector3:
 
 func set_camera_orbit_yaw(yaw_rad: float) -> void:
 	camera_rig.orbit_yaw = wrapf(yaw_rad, -PI, PI)
-	if (current_state == PlayerState.ON_FOOT and is_third_person) or current_state == PlayerState.SITTING_RELAX:
+	if (current_state == PlayerState.ON_FOOT and is_third_person) or current_state == PlayerState.SITTING_RELAX or current_state == PlayerState.FISHING:
 		_yaw = wrapf(_facing_yaw + camera_rig.orbit_yaw, -PI, PI)
 	camera_rig.apply_angles(current_state, is_third_person, _current_bike_pitch(), _current_relax_sway())
+
+
+func align_facing_yaw(target_yaw: float, reset_interp: bool = false) -> void:
+	_facing_yaw = wrapf(target_yaw, -PI, PI)
+	_yaw = wrapf(_facing_yaw + camera_rig.orbit_yaw, -PI, PI)
+	rotation.y = _facing_yaw
+	if reset_interp:
+		reset_physics_interpolation()
 
 
 func set_camera_overlay_active(active: bool) -> void:
@@ -200,7 +211,7 @@ func toggle_view_mode() -> void:
 	if current_state == PlayerState.CAMP_SHELTER or current_state == PlayerState.CAMERA_MODE:
 		return
 	var next_tp: bool = not is_third_person
-	if current_state == PlayerState.ON_FOOT:
+	if current_state == PlayerState.ON_FOOT or current_state == PlayerState.FISHING:
 		foot_prefers_third_person = next_tp
 	elif current_state == PlayerState.RIDING_BIKE or current_state == PlayerState.DRIVING_VEHICLE:
 		vehicle_prefers_third_person = next_tp
@@ -209,6 +220,8 @@ func toggle_view_mode() -> void:
 
 func set_view_mode(third_person: bool, instant: bool = true) -> void:
 	is_third_person = third_person
+	if current_state == PlayerState.ON_FOOT or current_state == PlayerState.FISHING:
+		foot_prefers_third_person = is_third_person
 	if current_state == PlayerState.ON_FOOT:
 		if not is_third_person:
 			_facing_yaw = _yaw
@@ -294,7 +307,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera_rig.add_pitch(-motion.relative.y * sens)
 		if current_state == PlayerState.RIDING_BIKE or current_state == PlayerState.DRIVING_VEHICLE:
 			camera_rig.add_orbit_yaw(-motion.relative.x * sens)
-		elif current_state == PlayerState.SITTING_RELAX:
+		elif current_state == PlayerState.SITTING_RELAX or current_state == PlayerState.FISHING:
 			camera_rig.add_orbit_yaw(-motion.relative.x * sens)
 			if not is_third_person:
 				camera_rig.orbit_yaw = clampf(camera_rig.orbit_yaw, deg_to_rad(-115.0), deg_to_rad(115.0))
@@ -333,8 +346,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"toggle_headlight"):
 		if current_state == PlayerState.RIDING_BIKE and active_bike is BicycleController:
 			(active_bike as BicycleController).toggle_headlight()
-		elif current_state == PlayerState.ON_FOOT or current_state == PlayerState.SITTING_RELAX or current_state == PlayerState.CAMERA_MODE:
+		elif current_state == PlayerState.ON_FOOT or current_state == PlayerState.SITTING_RELAX or current_state == PlayerState.CAMERA_MODE or current_state == PlayerState.FISHING:
 			_field_gear.toggle_flashlight()
+	elif event.is_action_pressed(&"cancel") and current_state == PlayerState.FISHING and not _camera_overlay_active:
+		if active_fishing != null and is_instance_valid(active_fishing) and active_fishing.has_method(&"cancel_fishing"):
+			active_fishing.call(&"cancel_fishing")
+		else:
+			enter_state(PlayerState.ON_FOOT)
+		get_viewport().set_input_as_handled()
 
 
 func _physics_process(delta: float) -> void:
@@ -353,6 +372,9 @@ func _physics_process(delta: float) -> void:
 			_step_needs(delta, &"idle")
 		PlayerState.SITTING_RELAX:
 			_physics_sitting_relax(delta)
+		PlayerState.FISHING:
+			PlayerSeatHelper.step_fishing(self, delta)
+			_yaw = wrapf(_facing_yaw + camera_rig.orbit_yaw, -PI, PI)
 
 	_step_smooth_y = lerpf(_step_smooth_y, 0.0, 1.0 - exp(-15.0 * delta))
 	if visual_root != null and current_state != PlayerState.RIDING_BIKE:
