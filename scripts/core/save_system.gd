@@ -141,11 +141,22 @@ func sanitize_state(raw: Dictionary[String, Variant]) -> Dictionary[String, Vari
 	var raw_needs: Variant = raw.get("needs", null)
 	if raw_needs is Dictionary:
 		var needs_dict: Dictionary = raw_needs
-		result["needs"] = {
+		var needs_out: Dictionary[String, Variant] = {
 			"hunger": clampf(_as_float(needs_dict.get("hunger", 100.0), 100.0), 0.0, 100.0),
 			"energy": clampf(_as_float(needs_dict.get("energy", 100.0), 100.0), 0.0, 100.0),
 			"comfort": clampf(_as_float(needs_dict.get("comfort", 80.0), 80.0), 0.0, 100.0),
 		}
+		var raw_buffs: Variant = needs_dict.get("buffs", null)
+		if raw_buffs is Dictionary:
+			var buffs_out: Dictionary[String, float] = {}
+			var bd: Dictionary = raw_buffs
+			for bk: Variant in bd.keys():
+				if bk is String:
+					var rem: float = clampf(_as_float(bd[bk], 0.0), 0.0, 12.0)
+					if rem > 0.0:
+						buffs_out[String(bk)] = rem
+			needs_out["buffs"] = buffs_out
+		result["needs"] = needs_out
 
 	var raw_player: Variant = raw.get("player", null)
 	if raw_player is Dictionary:
@@ -209,6 +220,14 @@ func sanitize_state(raw: Dictionary[String, Variant]) -> Dictionary[String, Vari
 	for extra_key: String in ["bicycle", "inventory", "camp", "jobs", "journal"]:
 		if raw.has(extra_key) and raw[extra_key] is Dictionary:
 			result[extra_key] = (raw[extra_key] as Dictionary).duplicate(true)
+
+	var raw_forage: Variant = raw.get("forage", null)
+	if raw_forage is Dictionary:
+		var fd: Dictionary = raw_forage
+		result["forage"] = {
+			"day": maxi(1, _as_int(fd.get("day", result["day"]), int(result["day"]))),
+			"collected_today": _sanitize_string_array(fd.get("collected_today", [])),
+		}
 
 	return result
 

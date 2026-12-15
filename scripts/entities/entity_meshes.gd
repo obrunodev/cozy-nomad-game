@@ -377,6 +377,48 @@ static func get_old_car_mesh() -> ArrayMesh:
 	return _commit_mesh(st, &"old_car", &"car_vc", 0.34)
 
 
+## Caixote de madeira amarrado para entregas na garupa da bike e ponto de entrega (pivô y = 0).
+static func get_delivery_crate_mesh() -> ArrayMesh:
+	if _cache.has(&"delivery_crate"):
+		return _cache[&"delivery_crate"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var wood := Color(0.68, 0.50, 0.30)
+	var trim := Color(0.46, 0.32, 0.18)
+	var strap := Color(0.26, 0.44, 0.32)
+	var parcel := Color(0.88, 0.80, 0.62)
+
+	_box(st, Vector3(0.0, 0.09, 0.0), Vector3(0.28, 0.18, 0.34), wood)
+	_box(st, Vector3(0.0, 0.18, 0.0), Vector3(0.30, 0.032, 0.36), trim)
+	_box(st, Vector3(0.0, 0.21, -0.06), Vector3(0.20, 0.07, 0.18), parcel)
+	_box(st, Vector3(0.0, 0.12, 0.0), Vector3(0.305, 0.19, 0.045), strap)
+
+	return _commit_mesh(st, &"delivery_crate", &"crate_vc", 0.86)
+
+
+## Ponto de recebimento de suprimentos na Prainha (palete rústico com placa, pivô y = 0).
+static func get_delivery_pallet_mesh() -> ArrayMesh:
+	if _cache.has(&"delivery_pallet"):
+		return _cache[&"delivery_pallet"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var wood := Color(0.50, 0.36, 0.22)
+	var slat := Color(0.62, 0.46, 0.28)
+	var post := Color(0.36, 0.25, 0.16)
+	var sign_col := Color(0.92, 0.82, 0.56)
+
+	_box(st, Vector3(0.0, 0.05, 0.0), Vector3(0.92, 0.10, 0.78), wood)
+	_box(st, Vector3(0.0, 0.115, -0.22), Vector3(0.90, 0.03, 0.16), slat)
+	_box(st, Vector3(0.0, 0.115, 0.0), Vector3(0.90, 0.03, 0.16), slat)
+	_box(st, Vector3(0.0, 0.115, 0.22), Vector3(0.90, 0.03, 0.16), slat)
+	_box(st, Vector3(-0.42, 0.55, 0.34), Vector3(0.09, 1.10, 0.09), post)
+	_box(st, Vector3(-0.42, 0.96, 0.34), Vector3(0.46, 0.26, 0.06), sign_col)
+
+	return _commit_mesh(st, &"delivery_pallet", &"crate_vc", 0.88)
+
+
 static func clear_cache() -> void:
 	_cache.clear()
 

@@ -23,6 +23,8 @@ var ambience: AmbienceDirector = null
 var atmosphere_juice: AtmosphereJuice = null
 var music_stinger: CozyMusicStinger = null
 var village_manager: VillageManager = null
+var forage_manager: ForageManager = null
+var job_props: JobPropsController = null
 var clip_capture: ClipCapture = null
 var journal: NomadJournal = NomadJournal.new()
 
@@ -119,10 +121,21 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	village_manager.name = "VillageManager"
 	add_child(village_manager)
 	village_manager.setup(world, player, hud)
+	camp_ui.bind_village_manager(village_manager)
 
 	village_ui = VILLAGE_UI_SCENE.instantiate() as VillageUI
 	add_child(village_ui)
 	village_ui.setup(village_manager, player, hud, Callable(self, "_refuel_old_car"))
+
+	forage_manager = ForageManager.new()
+	forage_manager.name = "ForageManager"
+	add_child(forage_manager)
+	forage_manager.setup(world, player, weather, hud, lighting.day_count)
+
+	job_props = JobPropsController.new()
+	job_props.name = "JobPropsController"
+	add_child(job_props)
+	job_props.setup(world, player, bike, village_manager, lighting, hud)
 
 	clip_capture = ClipCapture.new()
 	clip_capture.name = "ClipCapture"
@@ -130,7 +143,7 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	clip_capture.setup(world, player, camp_manager, lighting, weather, ambience, atmosphere_juice)
 	camp_manager.sleep_completed.connect(_on_day_slept_vibetube)
 	camp_manager.sleep_completed.connect(_on_sleep_completed_progression)
-	camp_manager.recipe_cooked.connect(_on_recipe_cooked_journal)
+	camp_manager.recipe_cooked_detailed.connect(_on_recipe_cooked_journal)
 
 	music_stinger = CozyMusicStinger.new()
 	music_stinger.name = "CozyMusicStinger"
@@ -138,7 +151,7 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	music_stinger.setup(world, player, camp_manager, lighting, clip_capture)
 	player.relax_hour_requested.connect(_on_player_relax_hour)
 
-	village_manager.set_progression_sources(journal, clip_capture.simulator, lighting)
+	village_manager.set_progression_sources(journal, clip_capture.simulator, lighting, clip_capture)
 
 	vibetube_ui = VIBETUBE_UI_SCENE.instantiate() as VibeTubeUI
 	add_child(vibetube_ui)
@@ -172,11 +185,9 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 func _process(delta: float) -> void:
 	if hud != null:
 		var fuel_pct: float = old_car.fuel.ratio() * 100.0 if (old_car != null and is_instance_valid(old_car)) else -1.0
-		var job_txt: String = ""
-		if village_manager != null and village_manager.job_board.active_job != null:
-			var j: JobData = village_manager.job_board.active_job
-			job_txt = "%s (%s)" % [j.title, j.target_label]
+		var job_txt: String = village_manager.job_board.get_hud_status_text() if village_manager != null else ""
 		hud.set_extra_status(fuel_pct, job_txt)
+		hud.set_active_buffs(player.needs.buffs.get_active_labels() if player != null else [])
 
 	if lighting != null and lighting.day_count > _last_announced_day and lighting.hour >= 6.0:
 		_last_announced_day = lighting.day_count
@@ -289,6 +300,7 @@ func serialize_session() -> Dictionary[String, Variant]:
 		"inventory": player.inventory.to_dict(),
 		"camp": camp_dict,
 		"jobs": village_manager.job_board.to_dict(),
+		"forage": forage_manager.to_dict() if forage_manager != null else {},
 		"vibetube": clip_capture.simulator.to_dict(),
 		"journal": journal.to_dict(),
 	}
@@ -349,6 +361,13 @@ func apply_saved_state(state: Dictionary[String, Variant]) -> void:
 	var raw_jobs: Variant = state.get("jobs", {})
 	if raw_jobs is Dictionary:
 		village_manager.job_board.from_dict(raw_jobs as Dictionary)
+	if job_props != null:
+		job_props.sync_to_job_state()
+
+	if forage_manager != null:
+		var raw_forage: Variant = state.get("forage", {})
+		var is_rain: bool = weather != null and weather.current_weather == WeatherSystem.WeatherKind.RAIN
+		forage_manager.from_dict(raw_forage as Dictionary if raw_forage is Dictionary else {}, lighting.day_count, is_rain)
 
 	var raw_vt: Variant = state.get("vibetube", {})
 	if raw_vt is Dictionary:
@@ -490,9 +509,11 @@ func _on_rare_night_event_journal(event_id: StringName, _world_pos: Vector3) -> 
 		Events.journal_entry_unlocked.emit(&"night_sound", event_id, NomadJournal.get_night_sound_name(event_id))
 
 
-func _on_recipe_cooked_journal(recipe_id: StringName) -> void:
-	if journal.record_recipe_cooked(recipe_id):
+func _on_recipe_cooked_journal(recipe_id: StringName, perfect: bool = false) -> void:
+	if journal.record_recipe_cooked(recipe_id, perfect):
 		Events.journal_entry_unlocked.emit(&"recipe", recipe_id, NomadJournal.get_recipe_name(recipe_id))
+	if perfect and clip_capture != null:
+		clip_capture.mark_perfect_cook_window(recipe_id, ClipCapture.PERFECT_COOK_WINDOW_SEC)
 
 
 func _on_journal_entry_unlocked(_category: StringName, _entry_id: StringName, display_name: String) -> void:

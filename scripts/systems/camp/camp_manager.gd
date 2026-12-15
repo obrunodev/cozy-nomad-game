@@ -7,6 +7,7 @@ signal stove_menu_requested(stove: CampStove)
 signal camp_status_message(text: String)
 signal sleep_completed(new_day: int, wake_hour: float)
 signal recipe_cooked(recipe_id: StringName)
+signal recipe_cooked_detailed(recipe_id: StringName, perfect: bool)
 
 const TENT_SCENE: PackedScene = preload("res://scenes/camp/tent.tscn")
 const STOVE_SCENE: PackedScene = preload("res://scenes/camp/camp_stove.tscn")
@@ -211,21 +212,36 @@ func pack_stove() -> bool:
 	return true
 
 
-func cook_recipe(recipe_id: StringName) -> bool:
+func cook_recipe(recipe_id: StringName, perfect: bool = false) -> bool:
 	if player == null:
 		return false
 	var recipe: RecipeData = cooking.get_recipe(recipe_id)
 	if recipe == null:
 		return false
-	var ok: bool = cooking.cook(recipe, player.inventory, player.needs)
+	var ok: bool = cooking.cook(recipe, player.inventory, player.needs, perfect)
 	if ok:
 		if active_stove != null and is_instance_valid(active_stove):
 			active_stove.play_cooking_feedback()
 		recipe_cooked.emit(recipe_id)
-		camp_status_message.emit("Você preparou %s!" % recipe.display_name)
+		recipe_cooked_detailed.emit(recipe_id, perfect)
+		if perfect:
+			camp_status_message.emit("★ %s Caprichado! (+35%% conforto, buff Bem Alimentado)" % recipe.display_name)
+		else:
+			camp_status_message.emit("Você preparou %s!" % recipe.display_name)
 	else:
 		camp_status_message.emit("Faltam ingredientes para %s." % recipe.display_name)
 	return ok
+
+
+func add_firewood_to_communal_firepit() -> bool:
+	if player == null:
+		return false
+	if not player.inventory.remove_item(&"firewood", 1):
+		camp_status_message.emit("Você precisa de 1x Lenha / Galhos Secos na mochila.")
+		return false
+	player.needs.apply_meal(0.0, 18.0, 4.0)
+	camp_status_message.emit("Lenha na Fogueira Coletiva! Chamas aquecem o camping (+18 Conforto).")
+	return true
 
 
 func enter_tent_shelter(tent: CampTent) -> void:

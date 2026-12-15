@@ -14,6 +14,8 @@ static var _camera_rec_beep_cache: AudioStreamWAV = null
 static var _camera_shutter_cache: AudioStreamWAV = null
 static var _bird_takeoff_cache: AudioStreamRandomizer = null
 static var _puddle_splash_cache: AudioStreamRandomizer = null
+static var _forage_pickup_cache: AudioStreamRandomizer = null
+static var _lantern_ignite_cache: AudioStreamWAV = null
 
 
 ## Resolve categoria sonora da superfície sob o jogador/bicicleta (&"wood", &"grass", &"forest", &"gravel").
@@ -212,6 +214,44 @@ static func get_puddle_splash_randomizer() -> AudioStreamRandomizer:
 		rand_stream.add_stream(-1, _make_puddle_splash_variant(variant_idx), 1.0)
 	_puddle_splash_cache = rand_stream
 	return _puddle_splash_cache
+
+
+## Som tátil suave de coleta na mata (folhas/galho curto em RAM, pico <= -6 dB).
+static func get_forage_pickup_stream() -> AudioStreamRandomizer:
+	if _forage_pickup_cache != null:
+		return _forage_pickup_cache
+	var rand_stream := AudioStreamRandomizer.new()
+	rand_stream.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	rand_stream.random_pitch = 1.12
+	rand_stream.random_volume_offset_db = 1.4
+	for variant_idx: int in 3:
+		rand_stream.add_stream(-1, _make_forage_pickup_variant(variant_idx), 1.0)
+	_forage_pickup_cache = rand_stream
+	return _forage_pickup_cache
+
+
+## Estalo quente + brilho curto ao acender lampião da ponte (pico <= -6 dB).
+static func get_lantern_ignite_stream() -> AudioStreamWAV:
+	if _lantern_ignite_cache != null:
+		return _lantern_ignite_cache
+	var duration: float = 0.28
+	var samples: int = int(duration * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9411
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	var lp: float = 0.0
+	for i: int in samples:
+		var t: float = float(i) / float(MIX_RATE)
+		var spark_env: float = exp(-t * 42.0)
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.35)
+		var spark: float = lp * spark_env * 0.28
+		var t_warm: float = maxf(t - 0.03, 0.0)
+		var warm_env: float = sin(minf(t_warm / 0.04, 1.0) * PI * 0.5) * exp(-t_warm * 12.0) if t >= 0.03 else 0.0
+		var chime: float = (sin(t_warm * TAU * 587.33) * 0.65 + sin(t_warm * TAU * 880.0) * 0.30) * warm_env * 0.22
+		vals[i] = clampf(spark + chime, -0.45, 0.45)
+	_lantern_ignite_cache = _pack_16bit_wav(vals, false)
+	return _lantern_ignite_cache
 
 
 static func get_wind_loop() -> AudioStreamWAV:
@@ -432,6 +472,24 @@ static func _make_puddle_splash_variant(variant_idx: int) -> AudioStreamWAV:
 		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.36)
 		var droplet: float = sin(t * TAU * lerpf(620.0, 1180.0, clampf(t / duration, 0.0, 1.0))) * 0.12
 		vals[i] = clampf((lp * 0.34 + droplet) * env, -0.38, 0.38)
+	return _pack_16bit_wav(vals, false)
+
+
+static func _make_forage_pickup_variant(variant_idx: int) -> AudioStreamWAV:
+	var duration: float = 0.16
+	var samples: int = int(duration * MIX_RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9100 + variant_idx * 73
+	var vals := PackedFloat32Array()
+	vals.resize(samples)
+	var lp: float = 0.0
+	var f0: float = 520.0 + float(variant_idx) * 65.0
+	for i: int in samples:
+		var t: float = float(i) / float(MIX_RATE)
+		var env: float = sin(clampf(t / 0.02, 0.0, 1.0) * PI * 0.5) * exp(-t * 20.0)
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.30)
+		var pluck: float = sin(t * TAU * lerpf(f0, f0 * 1.45, clampf(t / duration, 0.0, 1.0))) * 0.18
+		vals[i] = clampf((lp * 0.24 + pluck) * env, -0.38, 0.38)
 	return _pack_16bit_wav(vals, false)
 
 

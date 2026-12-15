@@ -16,7 +16,7 @@ const TREND_POOL: Array[Dictionary] = [
 		"id": &"trend_cooking",
 		"title": "Culinária na Mata",
 		"tag": &"campfire_cooking",
-		"match_tags": [&"campfire_cooking", &"communal_firepit"],
+		"match_tags": [&"campfire_cooking", &"communal_firepit", &"perfect_cooking"],
 		"description": "Receitas no fogareiro e fogueira estão dominando o algoritmo!",
 	},
 	{

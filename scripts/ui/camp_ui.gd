@@ -5,6 +5,7 @@ extends CanvasLayer
 var _camp: CampManager = null
 var _player: PlayerController = null
 var _hud: GameHUD = null
+var _shop_ref: ShopSystem = ShopSystem.new()
 
 var _panel: PanelContainer = null
 var _title_label: Label = null
@@ -12,7 +13,9 @@ var _subtitle_label: Label = null
 var _buttons_box: VBoxContainer = null
 var _placement_banner: PanelContainer = null
 var _placement_label: Label = null
+var _ritual_ui: CookingRitualUI = null
 var _mode: StringName = &"none"
+var _ritual_return_mode: StringName = &"none"
 
 
 func _ready() -> void:
@@ -26,6 +29,15 @@ func setup(camp_manager: CampManager, player: PlayerController, hud: GameHUD) ->
 	_camp.tent_menu_requested.connect(_on_tent_menu_requested)
 	_camp.stove_menu_requested.connect(_on_stove_menu_requested)
 	_camp.camp_status_message.connect(_on_status_message)
+
+
+func bind_village_manager(village_mgr: VillageManager) -> void:
+	if village_mgr != null and not village_mgr.open_station_ui.is_connected(_on_village_station_ui):
+		village_mgr.open_station_ui.connect(_on_village_station_ui)
+
+
+func get_ritual_ui() -> CookingRitualUI:
+	return _ritual_ui
 
 
 func _process(delta: float) -> void:
@@ -46,6 +58,8 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _camp == null or _player == null:
+		return
+	if _ritual_ui != null and _ritual_ui.is_active():
 		return
 	if not _camp.placing_kind.is_empty() and not _player.has_open_ui_menu():
 		if event is InputEventMouseButton:
@@ -115,31 +129,62 @@ func open_camp_kit_menu() -> void:
 			close_menu()
 		, true)
 
+	for snack: ItemData in _shop_ref.get_edible_snacks():
+		var cnt: int = _player.inventory.get_count(snack.item_id)
+		if cnt > 0:
+			var sid: StringName = snack.item_id
+			var sname: String = snack.display_name
+			_add_button("Comer %s (+%.0f fome, +%.0f conf.) [%d]" % [
+				sname, snack.hunger_restore, snack.comfort_restore, cnt
+			], func() -> void:
+				if _shop_ref.eat_snack(sid, _player.inventory, _player.needs) and _hud != null:
+					_hud.show_toast("Você comeu %s!" % sname, 2.4)
+				open_camp_kit_menu()
+			, true)
+
 	_add_button("Fechar", close_menu, true)
 	_set_cursor_for_menu(true)
 
 
 func open_cooking_menu() -> void:
 	_mode = &"cooking"
-	_show_panel("Fogareiro de Acampamento", "Prepare uma refeição quente para recuperar fome e conforto")
+	_show_panel("Fogareiro de Acampamento", "Escolha a receita para iniciar o preparo na panela (~3,5 s)")
 	_clear_buttons()
 
-	for r: RecipeData in _camp.cooking.recipes:
-		var have: int = _player.inventory.get_count(r.ingredient_id)
+	for r: RecipeData in _camp.cooking.get_recipes_for_station(&"stove"):
 		var can: bool = _camp.cooking.can_cook(r, _player.inventory)
-		var txt: String = "%s (+%.0f fome, +%.0f conf.) [%d/%d]" % [
-			r.display_name, r.hunger_restore, r.comfort_restore, have, r.ingredient_qty
-		]
-		var rid: StringName = r.recipe_id
+		var txt: String = _format_recipe_button_label(r)
+		var recipe_ref: RecipeData = r
 		_add_button(txt, func() -> void:
-			_camp.cook_recipe(rid)
-			open_cooking_menu()
+			_start_cooking_ritual(recipe_ref, &"cooking")
 		, can)
 
 	_add_button("Recolher Fogareiro", func() -> void:
 		_camp.pack_stove()
 		close_menu()
 	, true)
+	_add_button("Fechar", close_menu, true)
+	_set_cursor_for_menu(true)
+
+
+func open_communal_firepit_menu() -> void:
+	_mode = &"firepit"
+	_show_panel("Fogueira Coletiva", "Asse marshmallow na brasa ou alimente a chama com lenha seca")
+	_clear_buttons()
+
+	for r: RecipeData in _camp.cooking.get_recipes_for_station(&"firepit"):
+		var can: bool = _camp.cooking.can_cook(r, _player.inventory)
+		var txt: String = _format_recipe_button_label(r)
+		var recipe_ref: RecipeData = r
+		_add_button(txt, func() -> void:
+			_start_cooking_ritual(recipe_ref, &"firepit")
+		, can)
+
+	var wood_cnt: int = _player.inventory.get_count(&"firewood")
+	_add_button("Alimentar fogueira com Lenha (+18 conf.) [%d/1]" % wood_cnt, func() -> void:
+		_camp.add_firewood_to_communal_firepit()
+		open_communal_firepit_menu()
+	, wood_cnt >= 1)
 	_add_button("Fechar", close_menu, true)
 	_set_cursor_for_menu(true)
 
@@ -179,9 +224,49 @@ func open_shelter_menu() -> void:
 
 func close_menu() -> void:
 	_mode = &"none"
+	if _ritual_ui != null and _ritual_ui.is_active():
+		_ritual_ui.cancel_ritual()
 	if _panel != null:
 		_panel.visible = false
 	_set_cursor_for_menu(false)
+
+
+func _start_cooking_ritual(recipe: RecipeData, return_mode: StringName) -> void:
+	if _ritual_ui == null or recipe == null:
+		return
+	_ritual_return_mode = return_mode
+	_mode = &"ritual"
+	if _panel != null:
+		_panel.visible = false
+	_set_cursor_for_menu(true)
+	_ritual_ui.start_ritual(recipe, _camp, Callable(self, "_on_ritual_closed"))
+
+
+func _on_ritual_closed() -> void:
+	if _mode == &"ritual":
+		_mode = &"none"
+	_set_cursor_for_menu(false)
+
+
+func _format_recipe_button_label(r: RecipeData) -> String:
+	var have1: int = _player.inventory.get_count(r.ingredient_id)
+	var ing_str: String = "[%d/%d]" % [have1, r.ingredient_qty]
+	if not r.extra_ingredient_id.is_empty() and r.extra_ingredient_qty > 0:
+		var have2: int = _player.inventory.get_count(r.extra_ingredient_id)
+		ing_str = "[%d/%d + %d/%d]" % [have1, r.ingredient_qty, have2, r.extra_ingredient_qty]
+	var stats: PackedStringArray = PackedStringArray()
+	if r.hunger_restore > 0.0:
+		stats.append("+%.0f fome" % r.hunger_restore)
+	if r.comfort_restore > 0.0:
+		stats.append("+%.0f conf." % r.comfort_restore)
+	if r.energy_restore > 10.0:
+		stats.append("+%.0f ener." % r.energy_restore)
+	return "%s (%s) %s" % [r.display_name, ", ".join(stats), ing_str]
+
+
+func _on_village_station_ui(station_id: StringName) -> void:
+	if station_id == &"communal_firepit":
+		open_communal_firepit_menu()
 
 
 func _on_tent_menu_requested(_tent: CampTent) -> void:
@@ -235,10 +320,13 @@ func _build_ui() -> void:
 	_panel.anchor_right = 0.5
 	_panel.anchor_top = 0.5
 	_panel.anchor_bottom = 0.5
-	_panel.offset_left = -190.0
-	_panel.offset_right = 190.0
-	_panel.offset_top = -140.0
-	_panel.offset_bottom = 140.0
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_panel.offset_left = 0.0
+	_panel.offset_right = 0.0
+	_panel.offset_top = 0.0
+	_panel.offset_bottom = 0.0
+	_panel.custom_minimum_size = Vector2(420.0, 0.0)
 	_panel.visible = false
 	_panel.add_theme_stylebox_override("panel", _panel_style())
 	root.add_child(_panel)
@@ -280,6 +368,9 @@ func _build_ui() -> void:
 	_placement_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_placement_label.add_theme_font_size_override("font_size", 14)
 	_placement_banner.add_child(_placement_label)
+
+	_ritual_ui = CookingRitualUI.new()
+	root.add_child(_ritual_ui)
 
 
 func _panel_style() -> StyleBoxFlat:

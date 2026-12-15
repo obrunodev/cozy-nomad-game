@@ -8,6 +8,7 @@ func run() -> void:
 	_test_defensive_read_and_migration()
 	_test_journal_and_forecast_persistence_and_legacy_compat()
 	_test_vibetube_2_persistence_and_legacy_compat()
+	_test_forage_jobs_and_buffs_persistence()
 	_test_isolated_game_settings()
 	finish()
 
@@ -235,6 +236,55 @@ func _test_vibetube_2_persistence_and_legacy_compat() -> void:
 	check_near(sim_legacy.clips[0].framing_bonus, 1.0, 0.001, "Clipe legado cai no framing_bonus padrão 1.0")
 	check(sim_legacy.published_videos[0].style == VibeTubeSimulator.STYLE_BALANCED, "Vídeo legado cai no estilo balanced")
 	check(sim_legacy.next_clip_seq >= 2, "next_clip_seq avança acima dos clipes legados")
+
+
+func _test_forage_jobs_and_buffs_persistence() -> void:
+	var save_path: String = temp_user_path("test_save_tactile1", "json")
+	var board := JobBoard.new()
+	check(board.accept_job(&"job_pine_forage", 0), "Aceita job_pine_forage para save")
+	var needs := NeedsSimulator.new()
+	board.advance_progress(needs, 0)
+	board.advance_progress(needs, 2)
+	needs.buffs.apply_buff(CookingBuffs.BUFF_WELL_FED, 2.4)
+	needs.buffs.apply_buff(CookingBuffs.BUFF_MORNING_COFFEE, 1.5)
+
+	var state: Dictionary[String, Variant] = SaveSystem.create_default_state()
+	state["day"] = 3
+	state["needs"] = needs.to_dict()
+	state["jobs"] = board.to_dict()
+	state["forage"] = {
+		"day": 3,
+		"collected_today": ["mushroom_0", "herb_1"],
+	}
+	check(SaveSystem.save_game(state, save_path) == OK, "Save com forage, active_progress e buffs retorna OK")
+
+	var loaded: Dictionary[String, Variant] = SaveSystem.load_game(save_path)
+	var board_restored := JobBoard.new()
+	board_restored.from_dict(loaded.get("jobs", {}) as Dictionary)
+	check(board_restored.active_job != null and board_restored.active_job.job_id == &"job_pine_forage", "Bico ativo restaurado")
+	check(board_restored.active_progress == 2, "active_progress (2/4) restaurado do save")
+	check(board_restored.is_step_done(0) and board_restored.is_step_done(2) and not board_restored.is_step_done(1), "Passos individuais de bico restaurados")
+
+	var needs_restored := NeedsSimulator.new()
+	needs_restored.from_dict(loaded.get("needs", {}) as Dictionary)
+	check(needs_restored.buffs.has_buff(CookingBuffs.BUFF_WELL_FED), "Buff well_fed restaurado do save")
+	check_near(needs_restored.buffs.get_remaining_hours(CookingBuffs.BUFF_MORNING_COFFEE), 1.5, 0.01, "Buff morning_coffee restaurado com tempo exato")
+
+	var raw_forage: Variant = loaded.get("forage", {})
+	check(raw_forage is Dictionary, "Chave forage preservada no SaveSystem")
+	var fd: Dictionary = raw_forage as Dictionary
+	var col_arr: Array = fd.get("collected_today", []) as Array
+	check(col_arr.has("mushroom_0") and col_arr.has("herb_1"), "collected_today preservado contra exploit de save/load")
+
+	# Retrocompatibilidade com save antigo de JobBoard sem active_progress
+	var legacy_job_board := JobBoard.new()
+	legacy_job_board.from_dict({"active_job_id": "job_bridge_delivery", "completed_count": 1})
+	check(
+		legacy_job_board.active_job != null
+		and legacy_job_board.active_job.job_id == &"job_bridge_lanterns"
+		and legacy_job_board.active_progress == 0,
+		"Save legado com job_bridge_delivery migra para job_bridge_lanterns com progress=0"
+	)
 
 
 func _test_isolated_game_settings() -> void:

@@ -10,6 +10,7 @@ var hunger: float = 100.0
 var energy: float = 100.0
 var comfort: float = 85.0
 var money: int = 60
+var buffs: CookingBuffs = CookingBuffs.new()
 
 
 ## Avança as necessidades dado o tempo decorrido em horas de jogo.
@@ -53,6 +54,10 @@ func step(
 
 	if hunger < 25.0:
 		comfort_delta -= 3.5
+
+	buffs.step(delta_game_hours)
+	if energy_rate > 0.0:
+		energy_rate *= buffs.energy_drain_mult()
 
 	hunger = clampf(hunger - hunger_rate * delta_game_hours, MIN_VALUE, MAX_VALUE)
 	energy = clampf(energy - energy_rate * delta_game_hours, MIN_VALUE, MAX_VALUE)
@@ -104,6 +109,7 @@ func movement_speed_multiplier() -> float:
 		mult *= 0.88
 	if energy < 15.0:
 		mult *= 0.85
+	mult *= buffs.speed_mult()
 	return mult
 
 
@@ -122,6 +128,7 @@ func to_dict() -> Dictionary[String, Variant]:
 		"energy": energy,
 		"comfort": comfort,
 		"money": money,
+		"buffs": buffs.to_dict(),
 	}
 	return d
 
@@ -132,3 +139,8 @@ func from_dict(data: Dictionary) -> void:
 	comfort = clampf(float(data.get("comfort", comfort)), MIN_VALUE, MAX_VALUE)
 	if data.has("money"):
 		money = maxi(0, int(data.get("money", money)))
+	var raw_buffs: Variant = data.get("buffs", null)
+	if raw_buffs is Dictionary:
+		buffs.from_dict(raw_buffs as Dictionary)
+	else:
+		buffs.clear()

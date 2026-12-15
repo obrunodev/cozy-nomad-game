@@ -11,6 +11,7 @@ var _panel: PanelContainer = null
 var _title_label: Label = null
 var _subtitle_label: Label = null
 var _list_box: VBoxContainer = null
+var _market_tab: StringName = &"buy"
 
 
 func _ready() -> void:
@@ -37,43 +38,96 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func open_market() -> void:
+func open_market(tab: StringName = &"") -> void:
+	if not tab.is_empty():
+		_market_tab = tab
 	var day_num: int = _village.get_current_day()
 	var is_fair: bool = CampingSchedule.is_cantina_market_day(day_num)
 	var subtitle: String = "Saldo: $ %d · Mochila: %d/%d" % [
 		_player.needs.money, _player.inventory.total_units(), _player.inventory.max_units
 	]
-	if is_fair:
+	if is_fair and _market_tab == &"buy":
 		subtitle = "★ FEIRINHA DA CANTINA (-20% hoje!)\n" + subtitle
+	elif _market_tab == &"sell":
+		subtitle = "Transforme cogumelos, ervas, amoras e lenha em renda extra!\n" + subtitle
 	_show("Recepção & Cantina do Camping", subtitle)
-	_subtitle_label.modulate = Color(1.0, 0.90, 0.48) if is_fair else Color(0.84, 0.82, 0.78)
-	for item: ItemData in _village.shop.catalog:
-		var have: int = _player.inventory.get_count(item.item_id)
-		var eff_price: int = _village.get_item_effective_price(item)
-		var is_igloo: bool = item.item_id == &"tent_igloo"
-		var can: bool = (
-			_player.needs.money >= eff_price
-			and (have == 0 if is_igloo else _player.inventory.free_units() >= 1)
-		)
-		var iid: StringName = item.item_id
-		var suffix: String = " (Já adquirida)" if (is_igloo and have > 0) else " (na mochila: %d)" % have
-		var price_txt: String = (
-			"$ %d (era $ %d)" % [eff_price, item.price]
-			if eff_price < item.price
-			else "$ %d" % eff_price
-		)
-		_add_button("%s — %s%s" % [item.display_name, price_txt, suffix], func() -> void:
-			_village.buy_shop_item(iid)
-			open_market()
-		, can)
+	_subtitle_label.modulate = Color(1.0, 0.90, 0.48) if (is_fair and _market_tab == &"buy") else Color(0.84, 0.82, 0.78)
+
+	var tabs_row := HBoxContainer.new()
+	tabs_row.add_theme_constant_override("separation", 6)
+	_list_box.add_child(tabs_row)
+
+	var buy_tab_btn := Button.new()
+	buy_tab_btn.text = "🛒 Comprar"
+	buy_tab_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buy_tab_btn.modulate = Color(1.0, 0.92, 0.60) if _market_tab == &"buy" else Color(0.75, 0.75, 0.72)
+	buy_tab_btn.pressed.connect(func() -> void: open_market(&"buy"))
+	tabs_row.add_child(buy_tab_btn)
+
+	var sell_tab_btn := Button.new()
+	sell_tab_btn.text = "🌿 Vender Coleta"
+	sell_tab_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sell_tab_btn.modulate = Color(0.66, 0.96, 0.66) if _market_tab == &"sell" else Color(0.75, 0.75, 0.72)
+	sell_tab_btn.pressed.connect(func() -> void: open_market(&"sell"))
+	tabs_row.add_child(sell_tab_btn)
+
+	if _market_tab == &"sell":
+		for s_item: ItemData in _village.shop.get_sellable_items():
+			var have_s: int = _player.inventory.get_count(s_item.item_id)
+			var unit_p: int = _village.shop.get_sell_price(s_item.item_id)
+			var iid_s: StringName = s_item.item_id
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			_list_box.add_child(row)
+
+			var sell_one := Button.new()
+			sell_one.text = "Vender %s — +$ %d (mochila: %d)" % [s_item.display_name, unit_p, have_s]
+			sell_one.disabled = have_s < 1
+			sell_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sell_one.custom_minimum_size = Vector2(280.0, 32.0)
+			sell_one.pressed.connect(func() -> void:
+				_village.sell_shop_item(iid_s, 1)
+				open_market(&"sell")
+			)
+			row.add_child(sell_one)
+
+			if have_s >= 2:
+				var sell_all := Button.new()
+				sell_all.text = "Tudo (+$ %d)" % (unit_p * have_s)
+				sell_all.custom_minimum_size = Vector2(100.0, 32.0)
+				sell_all.pressed.connect(func() -> void:
+					_village.sell_shop_item(iid_s, have_s)
+					open_market(&"sell")
+				)
+				row.add_child(sell_all)
+	else:
+		for item: ItemData in _village.shop.catalog:
+			var have: int = _player.inventory.get_count(item.item_id)
+			var eff_price: int = _village.get_item_effective_price(item)
+			var is_igloo: bool = item.item_id == &"tent_igloo"
+			var can: bool = (
+				_player.needs.money >= eff_price
+				and (have == 0 if is_igloo else _player.inventory.free_units() >= 1)
+			)
+			var iid: StringName = item.item_id
+			var suffix: String = " (Já adquirida)" if (is_igloo and have > 0) else " (na mochila: %d)" % have
+			var price_txt: String = (
+				"$ %d (era $ %d)" % [eff_price, item.price]
+				if eff_price < item.price
+				else "$ %d" % eff_price
+			)
+			_add_button("%s — %s%s" % [item.display_name, price_txt, suffix], func() -> void:
+				_village.buy_shop_item(iid)
+				open_market(&"buy")
+			, can)
 	_add_button("Fechar", close_menu, true)
 
 
 func open_job_board() -> void:
 	var active_txt: String = (
-		"Ativo: %s (%s)" % [_village.job_board.active_job.title, _village.job_board.active_job.target_label]
+		"Ativo: %s" % _village.job_board.get_hud_status_text()
 		if _village.job_board.active_job != null
-		else "Escolha um bico local para ganhar dinheiro no camping"
+		else "Escolha um bico local com ação física no camping"
 	)
 	var sched_banner: String = CampingSchedule.get_next_event_banner(_village.get_current_day())
 	var subtitle: String = "%s\n%s" % [active_txt, sched_banner] if not sched_banner.is_empty() else active_txt
@@ -90,7 +144,7 @@ func open_job_board() -> void:
 		, can)
 	if _village.job_board.active_job != null:
 		_add_button("Cancelar bico atual", func() -> void:
-			_village.job_board.cancel_active_job()
+			_village.cancel_active_job()
 			open_job_board()
 		, true)
 	_add_button("Fechar", close_menu, true)
