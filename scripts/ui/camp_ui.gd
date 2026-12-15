@@ -249,7 +249,11 @@ func _on_ritual_closed() -> void:
 
 
 func _format_recipe_button_label(r: RecipeData) -> String:
-	var have1: int = _player.inventory.get_count(r.ingredient_id)
+	var have1: int = (
+		_camp.cooking.count_group_items(r, _player.inventory)
+		if not r.ingredient_group.is_empty()
+		else _player.inventory.get_count(r.ingredient_id)
+	)
 	var ing_str: String = "[%d/%d]" % [have1, r.ingredient_qty]
 	if not r.extra_ingredient_id.is_empty() and r.extra_ingredient_qty > 0:
 		var have2: int = _player.inventory.get_count(r.extra_ingredient_id)

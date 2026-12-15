@@ -118,15 +118,32 @@ static func step_sitting_relax(player: PlayerController, delta: float) -> void:
 	player.needs.comfort = clampf(player.needs.comfort + spot.comfort_rate * d_hours, 0.0, NeedsSimulator.MAX_VALUE)
 
 
+static func step_fishing(player: PlayerController, delta: float) -> void:
+	player.velocity = Vector3.ZERO
+	var rod_lift: float = 0.0
+	if player.active_fishing != null and is_instance_valid(player.active_fishing) and player.active_fishing.has_method(&"get_avatar_rod_lift"):
+		rod_lift = float(player.active_fishing.call(&"get_avatar_rod_lift"))
+	if player.avatar_rig != null:
+		player.avatar_rig.update_fishing(
+			delta, rod_lift, player.camera_rig.pitch, player.camera_rig.orbit_yaw, player.is_third_person
+		)
+	var day_sec: float = maxf(GameSettings.day_duration_seconds, 60.0)
+	var d_hours: float = (delta / day_sec) * 24.0
+	player.needs.step(d_hours, &"resting", false, player.is_raining, player.near_campfire)
+
+
 static func apply_exit_state(player: PlayerController, prev: PlayerController.PlayerState) -> void:
 	if (
 		prev == PlayerController.PlayerState.RIDING_BIKE
 		or prev == PlayerController.PlayerState.DRIVING_VEHICLE
 		or prev == PlayerController.PlayerState.SITTING_RELAX
+		or prev == PlayerController.PlayerState.FISHING
 	):
 		player.collision_layer = PlayerController.DEFAULT_LAYER
 		player.collision_mask = PlayerController.DEFAULT_MASK
 		player.camera_rig.reset_orbit()
+		if prev == PlayerController.PlayerState.FISHING:
+			player.active_fishing = null
 		if prev == PlayerController.PlayerState.SITTING_RELAX and player.active_relax_spot != null and is_instance_valid(player.active_relax_spot):
 			player.active_relax_spot.set_occupant(null)
 			if player.camera_spring != null:
@@ -180,6 +197,14 @@ static func apply_enter_state(
 			GameSettings.set_ambience_sheltered(true)
 		PlayerController.PlayerState.CAMERA_MODE:
 			player.is_third_person = false
+		PlayerController.PlayerState.FISHING:
+			player.collision_layer = PlayerController.DEFAULT_LAYER
+			player.collision_mask = PlayerController.DEFAULT_MASK
+			player.velocity = Vector3.ZERO
+			player.is_third_person = player.foot_prefers_third_person
+			if player.visual_root != null:
+				player.visual_root.visible = true
+				player.visual_root.position = Vector3.ZERO
 		PlayerController.PlayerState.UI_MENU:
 			player.velocity = Vector3.ZERO
 	player.camera_rig.configure_target(next, player.is_third_person, true, bike_pitch, relax_kind)

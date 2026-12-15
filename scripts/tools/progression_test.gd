@@ -127,6 +127,8 @@ func _test_nomad_journal_idempotency_and_goal() -> void:
 		j.record_recipe_cooked(rec)
 	for lot_id: StringName in NomadJournal.LOT_IDS:
 		j.record_lot_slept(lot_id)
+	for fid: StringName in NomadJournal.FISH_IDS:
+		j.record_fish_caught(fid, 25.0)
 	check_near(j.completion_ratio(), 1.0, 0.001, "Desbloquear todos os selos leva completion_ratio() a 1.0")
 
 

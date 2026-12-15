@@ -172,6 +172,8 @@ func _refresh_immediately() -> void:
 		prompt_text = "[E] Sair do veículo"
 	elif _player.current_state == PlayerController.PlayerState.SITTING_RELAX:
 		prompt_text = "[R] Relaxar 1 hora · [E / Espaço / WASD] Levantar · [V] Câmera · [Tab] VibeTube"
+	elif _player.current_state == PlayerController.PlayerState.FISHING:
+		prompt_text = ""
 	elif _player.current_state == PlayerController.PlayerState.ON_FOOT and _player.interaction != null and not _player.has_open_ui_menu():
 		prompt_text = _player.interaction.current_prompt
 

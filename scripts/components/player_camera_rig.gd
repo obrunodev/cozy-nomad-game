@@ -85,6 +85,8 @@ func configure_target(
 			target_len = SPRING_LEN_BIKE
 		elif state == PlayerController.PlayerState.SITTING_RELAX:
 			target_len = SPRING_LEN_RELAX
+		elif state == PlayerController.PlayerState.FISHING:
+			target_len = 3.4
 		else:
 			target_len = SPRING_LEN_FOOT
 
@@ -140,7 +142,7 @@ func step(
 		_orbit_idle_timer += delta
 		if _orbit_idle_timer > 1.1 and veh_moving and not menu_open:
 			orbit_yaw = lerpf(orbit_yaw, 0.0, 1.0 - exp(-2.8 * delta))
-	elif state == PlayerController.PlayerState.SITTING_RELAX:
+	elif state == PlayerController.PlayerState.SITTING_RELAX or state == PlayerController.PlayerState.FISHING:
 		if not is_third_person:
 			orbit_yaw = clampf(orbit_yaw, deg_to_rad(-115.0), deg_to_rad(115.0))
 	elif state != PlayerController.PlayerState.ON_FOOT or not is_third_person:

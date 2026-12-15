@@ -13,6 +13,7 @@ const TEST_ROUTES: Dictionary[String, String] = {
 	"--sound-test": "res://scripts/tools/sound_test.gd",
 	"--vibetube-test": "res://scripts/tools/vibetube_test.gd",
 	"--progression-test": "res://scripts/tools/progression_test.gd",
+	"--fishing-test": "res://scripts/tools/fishing_test.gd",
 	"--bench": "res://scripts/tools/bench_test.gd",
 }
 

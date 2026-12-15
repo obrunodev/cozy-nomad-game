@@ -37,8 +37,8 @@ const TREND_POOL: Array[Dictionary] = [
 		"id": &"trend_creek_trip",
 		"title": "Rolê no Riacho",
 		"tag": &"river",
-		"match_tags": [&"river", &"lake", &"water"],
-		"description": "Clipes na beira do riacho ou no Poço da Nascente estão bombando!",
+		"match_tags": [&"river", &"lake", &"water", &"fishing_vlog", &"rare_catch"],
+		"description": "Clipes na beira do riacho, pescaria ou no Poço da Nascente estão bombando!",
 	},
 	{
 		"id": &"trend_overlook",
@@ -236,6 +236,10 @@ static func suggest_video_title(
 	var lead: String = "Rolê Nômade"
 	if all_tags.has(&"shooting_star"):
 		lead = "Estrela Cadente"
+	elif all_tags.has(&"rare_catch"):
+		lead = "Pesca Rara"
+	elif all_tags.has(&"fishing_vlog"):
+		lead = "Pescaria Tranquila"
 	elif all_tags.has(&"cozy_shelter_rain"):
 		lead = "Chuva na Lona"
 	elif all_tags.has(&"fireflies"):

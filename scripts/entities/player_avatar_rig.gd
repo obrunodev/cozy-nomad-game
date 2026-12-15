@@ -416,6 +416,54 @@ func update_sitting_relax(
 			_update_backpack_lag(delta, breathe * 0.005, 0.0, 0.0)
 
 
+## Pose firme e relaxada de pesca na margem segurando a vara com as duas mãos.
+func update_fishing(
+	delta: float, rod_lift: float, look_pitch_rad: float, look_yaw_rad: float, is_third_person: bool
+) -> void:
+	if not _built:
+		return
+	idle_fidget.reset()
+	transform = Transform3D.IDENTITY
+	_idle_time += delta
+	var breathe: float = sin(_idle_time * 1.8)
+	var lift: float = clampf(rod_lift, -0.45, 1.0)
+	var torso_pitch: float = -0.06 + lift * 0.10
+	torso_pivot.position = Vector3(0.0, HIP_Y - 0.02 + breathe * 0.006, 0.0)
+	torso_pivot.rotation = Vector3(torso_pitch, -0.08, 0.0)
+	head_pivot.rotation = Vector3(
+		(0.0 if is_third_person else clampf(look_pitch_rad * 0.35, -0.38, 0.38)) - torso_pitch * 0.5,
+		clampf(look_yaw_rad, -0.96, 0.96) + 0.06,
+		breathe * 0.012
+	)
+	left_leg_pivot.position = Vector3(-0.13, HIP_Y - 0.02, 0.03)
+	right_leg_pivot.position = Vector3(0.13, HIP_Y - 0.02, -0.04)
+	left_leg_pivot.rotation = Vector3(0.14, 0.06, -0.04)
+	right_leg_pivot.rotation = Vector3(-0.08, -0.06, 0.04)
+	left_knee_pivot.rotation = Vector3(-0.20, 0.0, 0.0)
+	right_knee_pivot.rotation = Vector3(-0.14, 0.0, 0.0)
+	left_arm_pivot.position = SHOULDER_LOCAL_L
+	right_arm_pivot.position = SHOULDER_LOCAL_R
+	AvatarIKSolver.solve_arm_ik(
+		right_arm_pivot, right_elbow_pivot, SHOULDER_LOCAL_R,
+		Vector3(0.24, 0.36 + lift * 0.22, -0.42 + lift * 0.12),
+		Vector3(0.36, -0.75, 0.55).normalized(), ARM_UPPER_LEN, ARM_LOWER_LEN
+	)
+	AvatarIKSolver.solve_arm_ik(
+		left_arm_pivot, left_elbow_pivot, SHOULDER_LOCAL_L,
+		Vector3(0.09, 0.33 + lift * 0.17, -0.33 + lift * 0.06),
+		Vector3(-0.36, -0.75, 0.55).normalized(), ARM_UPPER_LEN, ARM_LOWER_LEN
+	)
+	if backpack_slot != null:
+		backpack_slot.visible = true
+		_update_backpack_lag(delta, breathe * 0.005, 0.0, 0.0)
+
+
+func get_right_hand_world_transform() -> Transform3D:
+	if not _built or right_elbow_pivot == null:
+		return global_transform
+	return right_elbow_pivot.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, -0.23, -0.03))
+
+
 func _update_backpack_lag(
 	delta: float, torso_bob: float, move_blend: float, sprint_blend: float, extra_y: float = 0.0
 ) -> void:

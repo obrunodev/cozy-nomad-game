@@ -35,6 +35,20 @@ func _test_surface_and_bike_audio_bank() -> void:
 		var sw: AudioStreamWAV = splash_rand.get_stream(si) as AudioStreamWAV
 		check(_wav_peak_db(sw) <= -6.0, "Respingo de poça #%d respeita pico <= -6 dB (%.1f dB)" % [si, _wav_peak_db(sw)])
 
+	var cast_wav: AudioStreamWAV = ProceduralAudioBank.get_fishing_cast_stream()
+	check(cast_wav != null and _wav_peak_db(cast_wav) <= -6.0, "Som de arremesso de pesca respeita pico <= -6 dB (%.1f dB)" % _wav_peak_db(cast_wav))
+	for rand_pair: Array in [
+		[ProceduralAudioBank.get_fishing_plop_randomizer(), "Ploft de boia"],
+		[ProceduralAudioBank.get_fishing_bite_randomizer(), "Mordida na água"],
+		[ProceduralAudioBank.get_fishing_reel_randomizer(), "Clique do molinete"],
+	]:
+		var ar: AudioStreamRandomizer = rand_pair[0] as AudioStreamRandomizer
+		var lbl: String = String(rand_pair[1])
+		check(ar != null and ar.streams_count == 3, "%s possui 3 variações" % lbl)
+		for idx: int in ar.streams_count:
+			var fw: AudioStreamWAV = ar.get_stream(idx) as AudioStreamWAV
+			check(_wav_peak_db(fw) <= -6.0, "%s #%d respeita pico <= -6 dB (%.1f dB)" % [lbl, idx, _wav_peak_db(fw)])
+
 
 func _test_ambience_scheduler_rules() -> void:
 	# 1) Determinismo com seed fixa

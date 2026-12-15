@@ -88,6 +88,16 @@ const TAG_TEMPLATES: Dictionary[StringName, Array] = {
 		"Que sorte absurda pegar uma estrela cadente gravando ao vivo!",
 		"Voltei o vídeo três vezes só pra admirar essa estrela cadente!",
 	],
+	&"fishing_vlog": [
+		"Que paz assistir você pescando na beira dessa água cristalina!",
+		"O barulhinho da boia na água deu vontade de acampar hoje mesmo.",
+		"Vlog de pesca no camping é o melhor conteúdo desse canal!",
+	],
+	&"rare_catch": [
+		"NÃO ACREDITO QUE PUXOU UMA DESSAS!! Peixe lindo demais!!",
+		"Que fisgada absurda! O brilho dessa pesca rara na câmera ficou incrível!",
+		"Pescador raiz do Recanto do Pinhal, essa vai pro Diário com destaque!",
+	],
 }
 
 const LOW_COMFORT_TEMPLATES: Array[String] = [
@@ -164,13 +174,16 @@ func generate_comments(
 	if video.tags.has(&"rare_night_moment"):
 		for txt: String in TAG_TEMPLATES[&"rare_night_moment"]:
 			priority_candidates.append({"text": txt, "tag": "rare_night_moment"})
+	if video.tags.has(&"rare_catch"):
+		for txt: String in TAG_TEMPLATES[&"rare_catch"]:
+			priority_candidates.append({"text": txt, "tag": "rare_catch"})
 	if video.went_viral:
 		for txt: String in VIRAL_TEMPLATES:
 			priority_candidates.append({"text": txt, "tag": "viral"})
 
 	var secondary_candidates: Array[Dictionary] = []
 	for t: StringName in video.tags:
-		if t == &"rare_night_moment" or t == &"shooting_star":
+		if t == &"rare_night_moment" or t == &"shooting_star" or t == &"rare_catch":
 			continue
 		if TAG_TEMPLATES.has(t):
 			for txt: String in (TAG_TEMPLATES[t] as Array):

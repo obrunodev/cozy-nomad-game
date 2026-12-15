@@ -6,6 +6,7 @@ const FRAMING_PERFECT_DOT: float = 0.72
 const FRAMING_MIN_DOT: float = 0.25
 const FRAMING_BONUS_MULT: float = 1.25
 const PERFECT_COOK_WINDOW_SEC: float = 15.0
+const FISHING_CATCH_WINDOW_SEC: float = 20.0
 
 var simulator: VibeTubeSimulator = VibeTubeSimulator.new()
 var thumbnail_dir: String = ThumbnailCache.DEFAULT_DIR
@@ -20,6 +21,10 @@ var _juice: AtmosphereJuice = null
 var _clip_seq: int = 1
 var _perfect_cook_remaining: float = 0.0
 var _perfect_cook_recipe_id: StringName = &""
+var _fishing_catch_remaining: float = 0.0
+var _last_caught_fish_id: StringName = &""
+var _last_caught_fish_name: String = ""
+var _last_caught_is_rare: bool = false
 
 
 func setup(
@@ -50,11 +55,17 @@ func sync_sequence_from_simulator() -> void:
 
 func _process(delta: float) -> void:
 	step_cooking_window(delta)
+	step_fishing_window(delta)
 
 
 func step_cooking_window(delta: float) -> void:
 	if _perfect_cook_remaining > 0.0 and delta > 0.0:
 		_perfect_cook_remaining = maxf(0.0, _perfect_cook_remaining - delta)
+
+
+func step_fishing_window(delta: float) -> void:
+	if _fishing_catch_remaining > 0.0 and delta > 0.0:
+		_fishing_catch_remaining = maxf(0.0, _fishing_catch_remaining - delta)
 
 
 func mark_perfect_cook_window(recipe_id: StringName = &"", duration_sec: float = PERFECT_COOK_WINDOW_SEC) -> void:
@@ -64,6 +75,22 @@ func mark_perfect_cook_window(recipe_id: StringName = &"", duration_sec: float =
 
 func is_perfect_cook_window_active() -> bool:
 	return _perfect_cook_remaining > 0.0
+
+
+func mark_fishing_catch_window(
+	fish_id: StringName,
+	fish_name: String = "",
+	is_rare: bool = false,
+	duration_sec: float = FISHING_CATCH_WINDOW_SEC
+) -> void:
+	_last_caught_fish_id = fish_id
+	_last_caught_fish_name = fish_name if not fish_name.is_empty() else FishingSystem.get_species_name(fish_id)
+	_last_caught_is_rare = is_rare or FishingSystem.is_rare_species(fish_id)
+	_fishing_catch_remaining = maxf(0.0, duration_sec)
+
+
+func is_fishing_catch_window_active() -> bool:
+	return _fishing_catch_remaining > 0.0
 
 
 ## Avalia em tempo real o que está sendo enquadrado no viewfinder (ângulo, oclusão WORLD_SOLID, tags e pontos).
@@ -189,6 +216,23 @@ func inspect_current_frame() -> Dictionary:
 				tags.append(&"perfect_cooking")
 			labels.append("Culinária Perfeita ★")
 			points += 18.0
+
+	var is_actively_fishing: bool = _player.current_state == PlayerController.PlayerState.FISHING
+	var recent_catch: bool = is_fishing_catch_window_active()
+	if is_actively_fishing or recent_catch:
+		if not tags.has(&"fishing_vlog"):
+			tags.append(&"fishing_vlog")
+		labels.append("Vlog de Pesca")
+		points += 20.0
+		if is_actively_fishing:
+			best_dot = maxf(best_dot, 0.74)
+			framing_perfect = true
+		if recent_catch and _last_caught_is_rare:
+			if not tags.has(&"rare_catch"):
+				tags.append(&"rare_catch")
+			labels.append("★ Pesca Rara: %s!" % _last_caught_fish_name)
+			points += 34.0
+			has_rare = true
 
 	# 3) Clima e horário (golden hour + sol no horizonte / noite / chuva / abrigo na chuva)
 	if _weather != null:

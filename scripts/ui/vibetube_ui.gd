@@ -133,8 +133,8 @@ func open_viewfinder() -> void:
 	_studio_panel.visible = false
 	_viewfinder.reset_hold()
 	_player.set_ui_menu_open(&"vibetube", false)
-	if _player.current_state == PlayerController.PlayerState.SITTING_RELAX:
-		_prev_state_before_camera = PlayerController.PlayerState.SITTING_RELAX
+	if _player.current_state == PlayerController.PlayerState.SITTING_RELAX or _player.current_state == PlayerController.PlayerState.FISHING:
+		_prev_state_before_camera = _player.current_state
 		_prev_view_before_camera = _player.is_third_person
 		_player.set_view_mode(false, true)
 	elif _player.current_state != PlayerController.PlayerState.CAMERA_MODE:
@@ -153,7 +153,10 @@ func open_studio(tab_id: StringName = &"studio") -> void:
 	_player.set_camera_overlay_active(false)
 	if _player.current_state == PlayerController.PlayerState.CAMERA_MODE:
 		_player.enter_state(_prev_state_before_camera)
-	elif _prev_state_before_camera == PlayerController.PlayerState.SITTING_RELAX and _player.current_state == PlayerController.PlayerState.SITTING_RELAX:
+	elif (
+		(_prev_state_before_camera == PlayerController.PlayerState.SITTING_RELAX or _prev_state_before_camera == PlayerController.PlayerState.FISHING)
+		and _player.current_state == _prev_state_before_camera
+	):
 		_player.set_view_mode(_prev_view_before_camera, true)
 		_prev_state_before_camera = PlayerController.PlayerState.ON_FOOT
 	_studio_panel.visible = true
@@ -220,7 +223,10 @@ func close_all() -> void:
 		_player.set_ui_menu_open(&"vibetube", false)
 		if _player.current_state == PlayerController.PlayerState.CAMERA_MODE:
 			_player.enter_state(_prev_state_before_camera)
-		elif _prev_state_before_camera == PlayerController.PlayerState.SITTING_RELAX and _player.current_state == PlayerController.PlayerState.SITTING_RELAX:
+		elif (
+			(_prev_state_before_camera == PlayerController.PlayerState.SITTING_RELAX or _prev_state_before_camera == PlayerController.PlayerState.FISHING)
+			and _player.current_state == _prev_state_before_camera
+		):
 			_player.set_view_mode(_prev_view_before_camera, true)
 			_prev_state_before_camera = PlayerController.PlayerState.ON_FOOT
 
