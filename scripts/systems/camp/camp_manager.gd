@@ -15,6 +15,7 @@ const WAKE_HOUR: float = 6.5
 
 var world: ValleyWorld = null
 var player: PlayerController = null
+var visitor_manager: VisitorCampManager = null
 var cooking: CookingSystem = CookingSystem.new()
 
 var active_tent: CampTent = null
@@ -40,6 +41,10 @@ func _ready() -> void:
 func setup(p_world: ValleyWorld, p_player: PlayerController) -> void:
 	world = p_world
 	player = p_player
+
+
+func bind_visitor_manager(p_visitor_manager: VisitorCampManager) -> void:
+	visitor_manager = p_visitor_manager
 
 
 func _process(_delta: float) -> void:
@@ -106,8 +111,11 @@ func update_ghost_at(world_xz: Vector2, yaw: float) -> PlacementValidator.Valida
 	var exclude: Array[RID] = []
 	if player != null:
 		exclude.append(player.get_rid())
+	var occ_lots: Array[StringName] = []
+	if visitor_manager != null and is_instance_valid(visitor_manager):
+		occ_lots = visitor_manager.get_occupied_lot_ids()
 	last_validation = PlacementValidator.validate_placement(
-		get_world_3d(), world.terrain, world.layout, world_xz, yaw, footprint, exclude
+		get_world_3d(), world.terrain, world.layout, world_xz, yaw, footprint, exclude, occ_lots
 	)
 	if _ghost_mesh != null:
 		_ghost_mesh.visible = true
@@ -139,8 +147,11 @@ func place_at(kind: StringName, world_xz: Vector2, yaw: float) -> bool:
 	elif not player.inventory.has_item(kind):
 		return false
 	var exclude: Array[RID] = [player.get_rid()]
+	var occ_lots: Array[StringName] = []
+	if visitor_manager != null and is_instance_valid(visitor_manager):
+		occ_lots = visitor_manager.get_occupied_lot_ids()
 	var validation: PlacementValidator.ValidationResult = PlacementValidator.validate_placement(
-		get_world_3d(), world.terrain, world.layout, world_xz, yaw, _footprint_for(kind), exclude
+		get_world_3d(), world.terrain, world.layout, world_xz, yaw, _footprint_for(kind), exclude, occ_lots
 	)
 	last_validation = validation
 	if not validation.valid:

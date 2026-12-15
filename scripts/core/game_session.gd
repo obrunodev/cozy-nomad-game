@@ -26,6 +26,7 @@ var village_manager: VillageManager = null
 var forage_manager: ForageManager = null
 var job_props: JobPropsController = null
 var fishing_controller: FishingController = null
+var visitor_manager: VisitorCampManager = null
 var clip_capture: ClipCapture = null
 var journal: NomadJournal = NomadJournal.new()
 
@@ -163,6 +164,11 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	fishing_controller.setup(world, player, lighting, weather, journal, clip_capture, fishing_hud, hud)
 
 	village_manager.set_progression_sources(journal, clip_capture.simulator, lighting, clip_capture)
+
+	visitor_manager = VisitorCampManager.new()
+	visitor_manager.name = "VisitorCampManager"
+	add_child(visitor_manager)
+	visitor_manager.setup(world, player, camp_manager, lighting, weather, clip_capture, hud)
 
 	vibetube_ui = VIBETUBE_UI_SCENE.instantiate() as VibeTubeUI
 	add_child(vibetube_ui)
@@ -314,6 +320,7 @@ func serialize_session() -> Dictionary[String, Variant]:
 		"forage": forage_manager.to_dict() if forage_manager != null else {},
 		"vibetube": clip_capture.simulator.to_dict(),
 		"journal": journal.to_dict(),
+		"social": visitor_manager.to_dict() if visitor_manager != null else {},
 	}
 	return state
 
@@ -405,6 +412,10 @@ func apply_saved_state(state: Dictionary[String, Variant]) -> void:
 			if spos.size() >= 2 and camp_manager.active_stove == null:
 				player.inventory.add_item(&"camp_stove", 1)
 				camp_manager.place_at(&"camp_stove", Vector2(float(spos[0]), float(spos[1])), float(sd.get("yaw", 0.0)))
+
+	if visitor_manager != null:
+		var raw_social: Variant = state.get("social", {})
+		visitor_manager.from_dict(raw_social as Dictionary if raw_social is Dictionary else {})
 
 
 func _on_player_relax_hour(_spot: RelaxSpot) -> void:

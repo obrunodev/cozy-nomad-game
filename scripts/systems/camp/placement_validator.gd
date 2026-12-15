@@ -28,7 +28,8 @@ static func validate_placement(
 	world_xz: Vector2,
 	yaw: float,
 	footprint_size: Vector3,
-	exclude_rids: Array[RID] = []
+	exclude_rids: Array[RID] = [],
+	occupied_lots: Array[StringName] = []
 ) -> ValidationResult:
 	var res := ValidationResult.new()
 	if terrain == null or layout == null or terrain.surface_mask == null:
@@ -64,7 +65,11 @@ static func validate_placement(
 		if layout.is_under_bridge_span(wp.x, wp.z, -3.0, 5.0):
 			res.reason = "Muito perto da ponte"
 			return res
-		var in_lot: bool = layout.is_inside_camp_lot(wp.x, wp.z, 0.5)
+		var lot: Dictionary = layout.get_camp_lot_at(wp.x, wp.z, 0.5)
+		var in_lot: bool = not lot.is_empty()
+		if in_lot and occupied_lots.has(lot["id"] as StringName):
+			res.reason = "Lote ocupado por campista visitante"
+			return res
 		if not in_lot:
 			all_in_lot = false
 		var surf: int = mask.get_surface_at(wp.x, wp.z)

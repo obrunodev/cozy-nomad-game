@@ -98,6 +98,16 @@ const TAG_TEMPLATES: Dictionary[StringName, Array] = {
 		"Que fisgada absurda! O brilho dessa pesca rara na câmera ficou incrível!",
 		"Pescador raiz do Recanto do Pinhal, essa vai pro Diário com destaque!",
 	],
+	&"camping_community": [
+		"Que galera alto astral reunida no Recanto do Pinhal!!",
+		"Esse clima de camping cheio de amigos conversando na fogueira aquece o coração!",
+		"Adorei ver os outros campistas interagindo no seu vlog!",
+	],
+	&"camp_pet": [
+		"PIPOCAAAA!! O doguinho caramelo roubou a cena do vídeo inteiro!!",
+		"Eu só vim assistir por causa desse vira-lata caramelo fofo demais!",
+		"Mais takes do Pipoca acompanhando a trilha por favor!! 10/10",
+	],
 }
 
 const LOW_COMFORT_TEMPLATES: Array[String] = [

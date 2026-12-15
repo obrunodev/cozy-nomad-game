@@ -28,6 +28,7 @@ func _init() -> void:
 		ItemData.make(&"forest_mushroom", "Cogumelos da Mata", ItemData.ItemCategory.INGREDIENT, 18),
 		ItemData.make(&"wild_herb", "Ervas para Chá", ItemData.ItemCategory.INGREDIENT, 14),
 		ItemData.make(&"trail_mix", "Mix de Castanhas", ItemData.ItemCategory.SNACK, 10, 22.0, 4.0, 5.0),
+		ItemData.make(&"pet_treat", "Petisco pro Pipoca", ItemData.ItemCategory.COLLECTIBLE, 12),
 		ItemData.make(&"fishing_rod", "Vara de Pesca Telescópica", ItemData.ItemCategory.EQUIPMENT, FishingSystem.ROD_PRICE),
 		ItemData.make(&"tent_igloo", "Upgrade: Barraca Iglu Conforto", ItemData.ItemCategory.EQUIPMENT, 180),
 		ItemData.make(&"fuel_can", "Galão Reserva (15L)", ItemData.ItemCategory.EQUIPMENT, 30),

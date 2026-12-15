@@ -14,6 +14,7 @@ const TEST_ROUTES: Dictionary[String, String] = {
 	"--vibetube-test": "res://scripts/tools/vibetube_test.gd",
 	"--progression-test": "res://scripts/tools/progression_test.gd",
 	"--fishing-test": "res://scripts/tools/fishing_test.gd",
+	"--social-test": "res://scripts/tools/social_test.gd",
 	"--bench": "res://scripts/tools/bench_test.gd",
 }
 

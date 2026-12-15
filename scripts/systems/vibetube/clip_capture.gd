@@ -18,6 +18,7 @@ var _lighting: WorldLighting = null
 var _weather: WeatherSystem = null
 var _ambience: AmbienceDirector = null
 var _juice: AtmosphereJuice = null
+var _visitor_manager: VisitorCampManager = null
 var _clip_seq: int = 1
 var _perfect_cook_remaining: float = 0.0
 var _perfect_cook_recipe_id: StringName = &""
@@ -47,6 +48,10 @@ func setup(
 
 func set_atmosphere_juice(juice: AtmosphereJuice) -> void:
 	_juice = juice
+
+
+func set_visitor_manager(visitor_manager: VisitorCampManager) -> void:
+	_visitor_manager = visitor_manager
 
 
 func sync_sequence_from_simulator() -> void:
@@ -203,6 +208,42 @@ func inspect_current_frame() -> Dictionary:
 			best_dot = maxf(best_dot, fp_dot)
 			if fp_dot >= FRAMING_PERFECT_DOT:
 				framing_perfect = true
+
+	# 2c) Campistas visitantes e Mascote Pipoca (vida social no camping!)
+	if _visitor_manager != null and is_instance_valid(_visitor_manager):
+		var visitor_targets: Array[Vector3] = []
+		for npc: CampVisitorNPC in _visitor_manager.get_visitors():
+			if is_instance_valid(npc) and not npc.is_sleeping_in_tent:
+				if pos.distance_to(npc.global_position) <= 16.0:
+					visitor_targets.append(npc.global_position + Vector3(0.0, 1.15, 0.0))
+		if not visitor_targets.is_empty():
+			var eval_vis: Dictionary = _evaluate_targets(cam_origin, cam_forward, visitor_targets, space, exclude_rids, 0.9)
+			var vis_dot: float = float(eval_vis["dot"])
+			if bool(eval_vis["blocked"]) and vis_dot >= FRAMING_MIN_DOT:
+				framing_blocked = true
+			if bool(eval_vis["visible"]) and vis_dot >= FRAMING_MIN_DOT:
+				tags.append(&"camping_community")
+				labels.append("Campistas do Vale")
+				points += 15.0
+				best_dot = maxf(best_dot, vis_dot)
+				if vis_dot >= FRAMING_PERFECT_DOT:
+					framing_perfect = true
+
+		var pet: CampPet = _visitor_manager.camp_pet
+		if pet != null and is_instance_valid(pet) and pos.distance_to(pet.global_position) <= 14.0:
+			var eval_pet: Dictionary = _evaluate_targets(
+				cam_origin, cam_forward, [pet.global_position + Vector3(0.0, 0.35, 0.0)], space, exclude_rids, 0.6
+			)
+			var pet_dot: float = float(eval_pet["dot"])
+			if bool(eval_pet["blocked"]) and pet_dot >= FRAMING_MIN_DOT:
+				framing_blocked = true
+			if bool(eval_pet["visible"]) and pet_dot >= FRAMING_MIN_DOT:
+				tags.append(&"camp_pet")
+				labels.append("Mascote Pipoca")
+				points += 20.0
+				best_dot = maxf(best_dot, pet_dot)
+				if pet_dot >= FRAMING_PERFECT_DOT:
+					framing_perfect = true
 
 	if is_perfect_cook_window_active():
 		var near_cook: bool = (

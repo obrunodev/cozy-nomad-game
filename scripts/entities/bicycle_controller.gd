@@ -166,6 +166,7 @@ func ring_bell() -> void:
 	_bell_cooldown = 0.38
 	if _bell_player != null:
 		_bell_player.play()
+	Events.bike_bell_rung.emit(global_position)
 
 
 func _physics_process(delta: float) -> void:

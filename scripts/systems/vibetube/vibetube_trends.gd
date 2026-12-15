@@ -236,6 +236,10 @@ static func suggest_video_title(
 	var lead: String = "Rolê Nômade"
 	if all_tags.has(&"shooting_star"):
 		lead = "Estrela Cadente"
+	elif all_tags.has(&"camp_pet"):
+		lead = "Pipoca no Vale"
+	elif all_tags.has(&"camping_community"):
+		lead = "Noite com Campistas"
 	elif all_tags.has(&"rare_catch"):
 		lead = "Pesca Rara"
 	elif all_tags.has(&"fishing_vlog"):
