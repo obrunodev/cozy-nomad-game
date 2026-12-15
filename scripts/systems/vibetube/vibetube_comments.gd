@@ -40,6 +40,10 @@ const TAG_TEMPLATES: Dictionary[StringName, Array] = {
 		"Assistindo isso com fome foi um erro grave, deu vontade de comer lámen!",
 		"Comida quente no fogareiro depois da trilha tem outro sabor.",
 	],
+	&"perfect_cooking": [
+		"Esse prato Caprichado deu água na boca daqui!! Chef do acampamento!",
+		"Olha o ponto desse tempero na brasa, culinária perfeita mesmo!",
+	],
 	&"communal_firepit": [
 		"Que clima acolhedor dessa fogueira coletiva com as luzinhas!",
 		"Saudade de sentar num banco de tronco conversando em volta do fogo.",

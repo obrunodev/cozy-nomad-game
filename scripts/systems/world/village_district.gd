@@ -273,10 +273,14 @@ func _build_hammock_grove(pos: Vector3) -> void:
 
 
 func _build_communal_firepit_and_string_lights(pos: Vector3) -> void:
-	var hub := Node3D.new()
+	var hub: VillageStation = _create_station(
+		&"communal_firepit",
+		"[E] Fogueira Coletiva (Marshmallow / Lenha)",
+		pos,
+		0.0,
+		Vector3(0.0, 0.55, 0.0)
+	)
 	hub.name = "CommunalFirepit"
-	hub.position = pos
-	add_child(hub)
 	var body: StaticBody3D = _make_solid_body(hub)
 
 	var mat_stone: StandardMaterial3D = WorldMaterials.get_solid_material(&"c_stone", Color(0.50, 0.50, 0.48), 0.92)

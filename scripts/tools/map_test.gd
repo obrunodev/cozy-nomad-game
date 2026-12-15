@@ -29,6 +29,7 @@ func run() -> void:
 	_check_bridge_solid_and_deck()
 	_check_perimeter_fence_and_lots()
 	_check_camping_services_and_economy()
+	await _check_forage_manager_and_surface_rules()
 	_check_water_bed_depth()
 
 	await _capture_inspection_shots()
@@ -264,14 +265,78 @@ func _check_camping_services_and_economy() -> void:
 	var shop := ShopSystem.new()
 
 	check(not board.accept_job(&"job_overlook_cargo", 0), "Bico Tier 1 bloqueado sem carro")
-	check(board.accept_job(&"job_bridge_delivery", 0), "Bico Tier 0 aceito na Fase 1")
+	check(board.accept_job(&"job_bridge_lanterns", 0), "Bico físico Tier 0 (Lanternas da Ponte) aceito")
+	check(board.try_complete_at_position(Vector3(22.0, 6.0, 6.0), needs) == 0, "Bico físico não conclui só por proximidade")
 	var money_before: int = needs.money
-	var reward: int = board.try_complete_at_position(Vector3(3.0, 6.1, 17.0), needs)
-	check(reward == 35 and needs.money == money_before + 35, "Conclusão de bico Tier 0 paga +$ 35")
+	for s_idx: int in 3:
+		board.advance_progress(needs, s_idx)
+	check(board.active_job == null and needs.money == money_before + 40, "Conclusão física 3/3 do bico paga +$ 40")
 
 	var ramen_before: int = inv.get_count(&"ramen_pack")
 	check(shop.buy_item(&"ramen_pack", inv, needs), "Compra na Cantina do camping bem-sucedida")
 	check(inv.get_count(&"ramen_pack") == ramen_before + 1, "Item comprado entra na mochila")
+
+	# Venda de coleta na Cantina (cogumelos, ervas, amoras e lenha)
+	inv.add_item(&"forest_mushroom", 2)
+	inv.add_item(&"wild_berry", 1)
+	var m_sell: int = needs.money
+	check(shop.sell_item(&"forest_mushroom", inv, needs, 2), "Venda de 2 cogumelos na Cantina bem-sucedida")
+	check(shop.sell_item(&"wild_berry", inv, needs, 1), "Venda de 1 amora silvestre na Cantina bem-sucedida")
+	check(needs.money == m_sell + 20 + 7, "Venda de coleta credita valores exatos ($ 27)")
+	check(not shop.sell_item(&"forest_mushroom", inv, needs, 1), "Venda bloqueada quando não há itens suficientes")
+
+
+func _check_forage_manager_and_surface_rules() -> void:
+	var weather := WeatherSystem.new()
+	weather.auto_cycle = false
+	main.add_child(weather)
+
+	var fm := ForageManager.new()
+	fm.name = "MapTestForageManager"
+	main.add_child(fm)
+	fm.setup(_world, null, weather, null, 1)
+
+	var day1_nodes: Array[ForageNode] = fm.get_active_nodes()
+	var day1_mush: int = fm.get_active_nodes_of_item(&"forest_mushroom").size()
+	var day1_herb: int = fm.get_active_nodes_of_item(&"wild_herb").size()
+	var day1_berry: int = fm.get_active_nodes_of_item(&"wild_berry").size()
+	var day1_wood: int = fm.get_active_nodes_of_item(&"firewood").size()
+
+	check(day1_mush == ForageManager.MUSHROOM_BASE_COUNT, "Dia seco spawna %d cogumelos (obtido %d)" % [ForageManager.MUSHROOM_BASE_COUNT, day1_mush])
+	check(day1_herb == ForageManager.HERB_COUNT, "Ervas para chá spawnam (%d)" % day1_herb)
+	check(day1_berry == ForageManager.BERRY_COUNT, "Amoras silvestres spawnam (%d)" % day1_berry)
+	check(day1_wood == ForageManager.FIREWOOD_COUNT, "Lenha/galhos secos spawnam (%d)" % day1_wood)
+
+	var mask: SurfaceMask = _world.get_surface_mask()
+	var invalid_surface_hits: int = 0
+	var lot_or_bridge_hits: int = 0
+	for fn: ForageNode in day1_nodes:
+		var surf: int = mask.get_surface_at(fn.position.x, fn.position.z)
+		if mask.is_prohibited_for_vegetation(surf):
+			invalid_surface_hits += 1
+		if _world.layout.is_under_bridge_span(fn.position.x, fn.position.z, -2.0, 4.0) or _world.layout.is_inside_camp_lot(fn.position.x, fn.position.z, 0.2):
+			lot_or_bridge_hits += 1
+	check(invalid_surface_hits == 0, "Zero itens de coleta em água/estrada/portaria (violações=%d)" % invalid_surface_hits)
+	check(lot_or_bridge_hits == 0, "Zero itens de coleta sob ponte ou dentro de lotes (violações=%d)" % lot_or_bridge_hits)
+
+	# Encontra dia seguinte a chuva na previsão determinística para validar dobro de cogumelos (2x)
+	var rain_follow_day: int = -1
+	for d: int in range(2, 20):
+		if weather.forecast.had_rain_previous_day(d):
+			rain_follow_day = d
+			break
+	check(rain_follow_day > 1, "Previsão determinística inclui dia após chuva (%d)" % rain_follow_day)
+	if rain_follow_day > 1:
+		fm.refresh_for_day(rain_follow_day, false)
+		var post_rain_mush: int = fm.get_active_nodes_of_item(&"forest_mushroom").size()
+		check(post_rain_mush == ForageManager.MUSHROOM_RAIN_COUNT, "Após dia de chuva cogumelos dobram para %d (obtido %d)" % [ForageManager.MUSHROOM_RAIN_COUNT, post_rain_mush])
+
+	fm.refresh_for_day(1, true)
+	check(fm.get_active_nodes_of_item(&"forest_mushroom").size() == ForageManager.MUSHROOM_RAIN_COUNT, "Durante chuva cogumelos também dobram para 10")
+
+	fm.queue_free()
+	weather.queue_free()
+	await wait_frames(2)
 
 
 func _check_water_bed_depth() -> void:
@@ -318,6 +383,33 @@ func _capture_inspection_shots() -> void:
 	await wait_frames(3)
 	await _shoot("map_08_reception_night", Vector3(-6.0, ValleyLayout.VILLAGE_Y + 4.8, 70.0), Vector3(-22.0, ValleyLayout.VILLAGE_Y + 1.8, 54.0))
 	await _shoot("map_09_convivencia_night", Vector3(-9.0, ValleyLayout.CONVIVENCIA_Y + 4.2, 32.0), Vector3(-24.0, ValleyLayout.CONVIVENCIA_Y + 1.6, 21.0))
+
+	# 10) Foto de coleta real na mata (cogumelos / ervas / amoras) durante o dia
+	lighting.set_time(1, 10.5)
+	var shot_fm := ForageManager.new()
+	main.add_child(shot_fm)
+	shot_fm.setup(_world, null, null, null, 1)
+	shot_fm.refresh_for_day(1, true)
+	var mush_list: Array[ForageNode] = shot_fm.get_active_nodes_of_item(&"forest_mushroom")
+	if not mush_list.is_empty():
+		var mp: Vector3 = mush_list[0].global_position
+		await _shoot("map_10_forage_woods", mp + Vector3(1.8, 1.3, 2.2), mp + Vector3(0.0, 0.25, 0.0))
+	shot_fm.queue_free()
+
+	# 11) Foto das 3 lanternas acesas na Ponte do Riacho à noite
+	lighting.set_time(1, 22.5)
+	var shot_vm := VillageManager.new()
+	main.add_child(shot_vm)
+	shot_vm.setup(_world, null, null)
+	shot_vm.job_board.completed_ids.append(&"job_bridge_lanterns")
+	var shot_jp := JobPropsController.new()
+	main.add_child(shot_jp)
+	shot_jp.setup(_world, null, null, shot_vm, lighting, null)
+	await wait_frames(3)
+	await _shoot("map_11_bridge_lanterns_night", Vector3(10.0, ValleyLayout.BRIDGE_DECK_Y + 2.8, ValleyLayout.BRIDGE_Z + 5.5), Vector3(23.0, ValleyLayout.BRIDGE_DECK_Y + 1.1, ValleyLayout.BRIDGE_Z))
+	shot_jp.queue_free()
+	shot_vm.queue_free()
+	await wait_frames(2)
 
 
 func _shoot(shot_name: String, cam_pos: Vector3, target: Vector3) -> void:

@@ -11,6 +11,7 @@ var _money_label: Label = null
 var _status_label: Label = null
 var _fuel_label: Label = null
 var _job_label: Label = null
+var _buffs_label: Label = null
 var _time_label: Label = null
 var _signal_label: Label = null
 var _plan_label: Label = null
@@ -32,6 +33,7 @@ var _weather_name: String = "Limpo"
 var _has_signal: bool = false
 var _fuel_percent: float = -1.0
 var _active_job_text: String = ""
+var _active_buffs_text: String = ""
 
 
 func _ready() -> void:
@@ -64,6 +66,10 @@ func set_signal_available(available: bool) -> void:
 func set_extra_status(fuel_percent: float, active_job_text: String) -> void:
 	_fuel_percent = fuel_percent
 	_active_job_text = active_job_text
+
+
+func set_active_buffs(buff_labels: Array[String]) -> void:
+	_active_buffs_text = " · ".join(buff_labels) if not buff_labels.is_empty() else ""
 
 
 func set_morning_badge(visible_flag: bool, text: String = "★ Novo resumo! [Tab]") -> void:
@@ -137,6 +143,10 @@ func _refresh_immediately() -> void:
 		_job_label.visible = not _active_job_text.is_empty()
 		if _job_label.visible:
 			_job_label.text = "Bico: %s" % _active_job_text
+	if _buffs_label != null:
+		_buffs_label.visible = not _active_buffs_text.is_empty()
+		if _buffs_label.visible:
+			_buffs_label.text = _active_buffs_text
 	if _time_label != null:
 		var hh: int = int(floorf(_hour_value)) % 24
 		var mm: int = int(floorf((_hour_value - floorf(_hour_value)) * 60.0)) % 60
@@ -162,7 +172,7 @@ func _refresh_immediately() -> void:
 		prompt_text = "[E] Sair do veículo"
 	elif _player.current_state == PlayerController.PlayerState.SITTING_RELAX:
 		prompt_text = "[R] Relaxar 1 hora · [E / Espaço / WASD] Levantar · [V] Câmera · [Tab] VibeTube"
-	elif _player.current_state == PlayerController.PlayerState.ON_FOOT and _player.interaction != null:
+	elif _player.current_state == PlayerController.PlayerState.ON_FOOT and _player.interaction != null and not _player.has_open_ui_menu():
 		prompt_text = _player.interaction.current_prompt
 
 	if _prompt_panel != null and _prompt_label != null:
@@ -241,6 +251,13 @@ func _build_layout() -> void:
 	_job_label.modulate = Color(0.98, 0.88, 0.56)
 	_job_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_job_label)
+
+	_buffs_label = Label.new()
+	_buffs_label.visible = false
+	_buffs_label.add_theme_font_size_override("font_size", 11)
+	_buffs_label.modulate = Color(0.66, 0.96, 0.72)
+	_buffs_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_buffs_label)
 
 	# Painel superior direito: Relógio, Clima e Sinal VibeTube
 	var top_right := PanelContainer.new()

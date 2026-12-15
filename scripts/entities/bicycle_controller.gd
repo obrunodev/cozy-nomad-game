@@ -33,6 +33,7 @@ var left_grip_anchor: Marker3D = null
 var right_grip_anchor: Marker3D = null
 var rider_seat_anchor: Marker3D = null
 var headlight_spot: SpotLight3D = null
+var cargo_crate_mesh: MeshInstance3D = null
 
 var _front_ray: RayCast3D = null
 var _rear_ray: RayCast3D = null
@@ -148,6 +149,15 @@ func toggle_headlight() -> bool:
 	var next_on: bool = not is_headlight_on()
 	set_headlight_enabled(next_on)
 	return next_on
+
+
+func set_delivery_cargo_visible(enabled: bool) -> void:
+	if cargo_crate_mesh != null:
+		cargo_crate_mesh.visible = enabled
+
+
+func is_delivery_cargo_visible() -> bool:
+	return cargo_crate_mesh != null and cargo_crate_mesh.visible
 
 
 func ring_bell() -> void:
@@ -569,3 +579,11 @@ func _build_articulated_visuals() -> void:
 	ks_mi.name = "KickstandMesh"
 	ks_mi.mesh = EntityMeshes.get_bicycle_kickstand_mesh()
 	kickstand_pivot.add_child(ks_mi)
+
+	# Caixote visível acoplado ao bagageiro traseiro durante bicos de entrega
+	cargo_crate_mesh = MeshInstance3D.new()
+	cargo_crate_mesh.name = "DeliveryCargoCrate"
+	cargo_crate_mesh.mesh = EntityMeshes.get_delivery_crate_mesh()
+	cargo_crate_mesh.position = Vector3(0.0, 0.75, 0.56)
+	cargo_crate_mesh.visible = false
+	bike_pivot.add_child(cargo_crate_mesh)

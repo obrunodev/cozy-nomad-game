@@ -5,6 +5,7 @@ extends Node
 const FRAMING_PERFECT_DOT: float = 0.72
 const FRAMING_MIN_DOT: float = 0.25
 const FRAMING_BONUS_MULT: float = 1.25
+const PERFECT_COOK_WINDOW_SEC: float = 15.0
 
 var simulator: VibeTubeSimulator = VibeTubeSimulator.new()
 var thumbnail_dir: String = ThumbnailCache.DEFAULT_DIR
@@ -17,6 +18,8 @@ var _weather: WeatherSystem = null
 var _ambience: AmbienceDirector = null
 var _juice: AtmosphereJuice = null
 var _clip_seq: int = 1
+var _perfect_cook_remaining: float = 0.0
+var _perfect_cook_recipe_id: StringName = &""
 
 
 func setup(
@@ -43,6 +46,24 @@ func set_atmosphere_juice(juice: AtmosphereJuice) -> void:
 
 func sync_sequence_from_simulator() -> void:
 	_clip_seq = maxi(_clip_seq, simulator.next_clip_seq)
+
+
+func _process(delta: float) -> void:
+	step_cooking_window(delta)
+
+
+func step_cooking_window(delta: float) -> void:
+	if _perfect_cook_remaining > 0.0 and delta > 0.0:
+		_perfect_cook_remaining = maxf(0.0, _perfect_cook_remaining - delta)
+
+
+func mark_perfect_cook_window(recipe_id: StringName = &"", duration_sec: float = PERFECT_COOK_WINDOW_SEC) -> void:
+	_perfect_cook_recipe_id = recipe_id
+	_perfect_cook_remaining = maxf(0.0, duration_sec)
+
+
+func is_perfect_cook_window_active() -> bool:
+	return _perfect_cook_remaining > 0.0
 
 
 ## Avalia em tempo real o que está sendo enquadrado no viewfinder (ângulo, oclusão WORLD_SOLID, tags e pontos).
@@ -155,6 +176,19 @@ func inspect_current_frame() -> Dictionary:
 			best_dot = maxf(best_dot, fp_dot)
 			if fp_dot >= FRAMING_PERFECT_DOT:
 				framing_perfect = true
+
+	if is_perfect_cook_window_active():
+		var near_cook: bool = (
+			tags.has(&"campfire_cooking")
+			or tags.has(&"communal_firepit")
+			or pos.distance_to(firepit_pos) <= 14.0
+			or (_camp != null and _camp.active_stove != null and is_instance_valid(_camp.active_stove) and pos.distance_to(_camp.active_stove.global_position) <= 14.0)
+		)
+		if near_cook:
+			if not tags.has(&"perfect_cooking"):
+				tags.append(&"perfect_cooking")
+			labels.append("Culinária Perfeita ★")
+			points += 18.0
 
 	# 3) Clima e horário (golden hour + sol no horizonte / noite / chuva / abrigo na chuva)
 	if _weather != null:

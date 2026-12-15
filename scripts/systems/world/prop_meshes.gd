@@ -318,6 +318,149 @@ static func get_human_scale_ref_mesh() -> ArrayMesh:
 	return mesh
 
 
+## Grupo de 3 cogumelos da mata com chapéu terracota e caule creme (pivô y = 0, ~0.34 m).
+static func get_forage_mushroom_mesh() -> ArrayMesh:
+	if _mesh_cache.has(&"forage_mushroom"):
+		return _mesh_cache[&"forage_mushroom"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var stem := Color(0.92, 0.87, 0.74)
+	var cap_a := Color(0.84, 0.36, 0.22)
+	var cap_b := Color(0.90, 0.56, 0.24)
+	var spot := Color(0.96, 0.92, 0.82)
+	var specs: Array[Array] = [
+		[Vector3(0.0, 0.0, 0.0), 0.055, 0.22, 0.16, 0.12, cap_a],
+		[Vector3(-0.14, 0.0, 0.08), 0.042, 0.16, 0.12, 0.09, cap_b],
+		[Vector3(0.13, 0.0, -0.06), 0.038, 0.14, 0.105, 0.08, cap_a.lightened(0.08)],
+	]
+	for sp: Array in specs:
+		var base_p: Vector3 = sp[0] as Vector3
+		var r_stem: float = float(sp[1])
+		var h_stem: float = float(sp[2])
+		var r_cap: float = float(sp[3])
+		var h_cap: float = float(sp[4])
+		var cap_col: Color = sp[5] as Color
+		_append_prism(st, base_p, r_stem, r_stem * 0.85, h_stem, 6, stem)
+		_append_prism(st, base_p + Vector3(0.0, h_stem - 0.02, 0.0), r_cap, r_cap * 0.32, h_cap, 7, cap_col)
+		_append_box(st, base_p + Vector3(0.0, h_stem + h_cap * 0.45, -r_cap * 0.45), Vector3(0.032, 0.022, 0.032), spot)
+
+	st.generate_normals()
+	var mesh: ArrayMesh = st.commit()
+	mesh.surface_set_material(0, WorldMaterials.get_vertex_color_material(&"forage_vc", 0.85, false))
+	_mesh_cache[&"forage_mushroom"] = mesh
+	return mesh
+
+
+## Tufo de ervas aromáticas de margem úmida com florzinhas lilás/creme (pivô y = 0, ~0.38 m).
+static func get_forage_herb_mesh() -> ArrayMesh:
+	if _mesh_cache.has(&"forage_herb"):
+		return _mesh_cache[&"forage_herb"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var base_c := Color(0.18, 0.46, 0.34)
+	var mid_c := Color(0.28, 0.62, 0.45)
+	var tip_c := Color(0.42, 0.76, 0.56)
+	var blossom := Color(0.82, 0.72, 0.96)
+	for i: int in 7:
+		var ang: float = float(i) * (TAU / 7.0)
+		_append_grass_blade(st, ang, Vector3(cos(ang) * 0.04, 0.0, sin(ang) * 0.04), 0.045, 0.34, 0.14, base_c, mid_c, tip_c)
+	_append_delicate_flower(st, Vector3(0.06, 0.35, 0.04), 0.065, blossom)
+	_append_delicate_flower(st, Vector3(-0.07, 0.32, -0.05), 0.058, Color(0.98, 0.94, 0.74))
+
+	st.generate_normals()
+	var mesh: ArrayMesh = st.commit()
+	mesh.surface_set_material(0, WorldMaterials.get_vertex_color_material(&"forage_vc", 0.86, false))
+	_mesh_cache[&"forage_herb"] = mesh
+	return mesh
+
+
+## Moitinha silvestre carregada de amoras vermelhas/roxas (pivô y = 0, ~0.52 m).
+static func get_forage_berry_mesh() -> ArrayMesh:
+	if _mesh_cache.has(&"forage_berry"):
+		return _mesh_cache[&"forage_berry"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	_append_octa_puff(st, Vector3(0.0, 0.25, 0.0), Vector3(0.32, 0.25, 0.30), Color(0.20, 0.44, 0.22))
+	_append_octa_puff(st, Vector3(0.18, 0.19, 0.12), Vector3(0.20, 0.18, 0.20), Color(0.24, 0.50, 0.25))
+	_append_octa_puff(st, Vector3(-0.16, 0.20, -0.10), Vector3(0.22, 0.18, 0.20), Color(0.18, 0.39, 0.19))
+
+	var berry_red := Color(0.84, 0.18, 0.34)
+	var berry_purple := Color(0.56, 0.16, 0.52)
+	var berry_offsets: Array[Vector3] = [
+		Vector3(0.14, 0.36, -0.18),
+		Vector3(-0.18, 0.32, 0.14),
+		Vector3(0.24, 0.24, 0.20),
+		Vector3(-0.04, 0.44, 0.08),
+		Vector3(0.06, 0.30, 0.26),
+		Vector3(-0.24, 0.22, -0.14),
+	]
+	for idx: int in berry_offsets.size():
+		_append_box(st, berry_offsets[idx], Vector3(0.068, 0.068, 0.068), berry_red if idx % 2 == 0 else berry_purple)
+
+	st.generate_normals()
+	var mesh: ArrayMesh = st.commit()
+	mesh.surface_set_material(0, WorldMaterials.get_vertex_color_material(&"forage_vc", 0.84, false))
+	_mesh_cache[&"forage_berry"] = mesh
+	return mesh
+
+
+## Feixe compacto de galhos secos e lenha amarrada (pivô y = 0, ~0.26 m).
+static func get_forage_firewood_mesh() -> ArrayMesh:
+	if _mesh_cache.has(&"forage_firewood"):
+		return _mesh_cache[&"forage_firewood"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var bark := Color(0.42, 0.28, 0.17)
+	var bark_dark := Color(0.34, 0.22, 0.14)
+	var cut := Color(0.76, 0.62, 0.40)
+	var twine := Color(0.78, 0.68, 0.46)
+	var log_offsets: Array[Vector3] = [
+		Vector3(-0.09, 0.06, 0.0),
+		Vector3(0.09, 0.06, 0.02),
+		Vector3(0.0, 0.16, -0.01),
+	]
+	for idx: int in log_offsets.size():
+		var lp: Vector3 = log_offsets[idx]
+		var col: Color = bark if idx % 2 == 0 else bark_dark
+		_append_box(st, lp, Vector3(0.13, 0.12, 0.62), col)
+		_append_box(st, lp + Vector3(0.0, 0.0, -0.315), Vector3(0.105, 0.095, 0.025), cut)
+		_append_box(st, lp + Vector3(0.0, 0.0, 0.315), Vector3(0.105, 0.095, 0.025), cut)
+	_append_box(st, Vector3(0.0, 0.11, 0.0), Vector3(0.32, 0.21, 0.04), twine)
+
+	st.generate_normals()
+	var mesh: ArrayMesh = st.commit()
+	mesh.surface_set_material(0, WorldMaterials.get_vertex_color_material(&"forage_vc", 0.90, false))
+	_mesh_cache[&"forage_firewood"] = mesh
+	return mesh
+
+
+## Armação metálica/madeira do lampião de ponte (pivô y = 0, vidro separado para alternar aceso/apagado).
+static func get_lantern_housing_mesh() -> ArrayMesh:
+	if _mesh_cache.has(&"lantern_housing"):
+		return _mesh_cache[&"lantern_housing"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var iron := Color(0.20, 0.22, 0.24)
+	var brass := Color(0.56, 0.44, 0.24)
+	_append_box(st, Vector3(0.0, 0.025, 0.0), Vector3(0.28, 0.05, 0.28), iron)
+	for sx: float in [-0.10, 0.10]:
+		for sz: float in [-0.10, 0.10]:
+			_append_box(st, Vector3(sx, 0.16, sz), Vector3(0.03, 0.24, 0.03), iron)
+	_append_box(st, Vector3(0.0, 0.295, 0.0), Vector3(0.32, 0.05, 0.32), iron)
+	_append_box(st, Vector3(0.0, 0.34, 0.0), Vector3(0.18, 0.04, 0.18), brass)
+
+	st.generate_normals()
+	var mesh: ArrayMesh = st.commit()
+	mesh.surface_set_material(0, WorldMaterials.get_vertex_color_material(&"lantern_vc", 0.65, false))
+	_mesh_cache[&"lantern_housing"] = mesh
+	return mesh
+
+
 static func clear_cache() -> void:
 	_mesh_cache.clear()
 	_grass_shader_mat = null

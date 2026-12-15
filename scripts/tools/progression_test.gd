@@ -230,9 +230,14 @@ func _test_game_session_flow_and_ui() -> void:
 	check(session.village_manager.buy_shop_item(&"ramen_pack"), "Compra na Cantina no Dia 5 funciona")
 	check(session.player.needs.money == money_before_fair - 10, "Cantina cobra $ 10 (20% off) na Feirinha")
 
-	session.village_ui.open_market()
+	session.village_ui.open_market(&"buy")
 	await wait_frames(3)
 	await take_shot("progression_02_cantina_feirinha")
+	session.player.inventory.add_item(&"forest_mushroom", 2)
+	session.player.inventory.add_item(&"wild_berry", 3)
+	session.village_ui.open_market(&"sell")
+	await wait_frames(3)
+	await take_shot("progression_07_cantina_vender")
 	session.village_ui.close_menu()
 
 	# 5) Descobrir mais 2 pontos cênicos + 2ª noite + $ 450 -> Portão de Saída pronto!

@@ -45,6 +45,7 @@ func run() -> void:
 
 	await _test_placement_rejections_and_hybrid_acceptance()
 	await _test_build_cook_shelter_sleep_and_pack()
+	await _test_cooking_ritual_and_buffs()
 	await _test_relax_spots_and_sitting_relax()
 
 	finish()
@@ -237,6 +238,127 @@ func _test_build_cook_shelter_sleep_and_pack() -> void:
 	await wait_frames(3)
 	await take_shot("camp_05_igloo_upgrade")
 	check(_camp.pack_tent() and _player.inventory.has_item(&"tent_igloo"), "Recolher Barraca Iglu devolve tent_igloo à mochila")
+
+
+func _test_cooking_ritual_and_buffs() -> void:
+	# 1) Testes puros de CookingBuffs e receitas de 2 ingredientes
+	var buffs := CookingBuffs.new()
+	buffs.apply_buff(CookingBuffs.BUFF_WELL_FED, CookingBuffs.WELL_FED_DURATION_HOURS)
+	check_near(buffs.energy_drain_mult(), 0.80, 0.001, "Buff well_fed reduz gasto de energia em 20%")
+	buffs.apply_buff(CookingBuffs.BUFF_MORNING_COFFEE, CookingBuffs.MORNING_COFFEE_DURATION_HOURS)
+	check_near(buffs.speed_mult(), 1.12, 0.001, "Buff morning_coffee aumenta velocidade em 12%")
+
+	var needs_no_buff := NeedsSimulator.new()
+	var needs_with_buff := NeedsSimulator.new()
+	needs_with_buff.buffs.apply_buff(CookingBuffs.BUFF_WELL_FED, 3.0)
+	needs_no_buff.step(1.0, &"walking")
+	needs_with_buff.step(1.0, &"walking")
+	check(
+		needs_with_buff.energy > needs_no_buff.energy and not is_nan(needs_with_buff.energy),
+		"NeedsSimulator gasta menos energia com buff well_fed (%.2f vs %.2f)" % [needs_with_buff.energy, needs_no_buff.energy]
+	)
+	needs_with_buff.step(3.5, &"idle")
+	check(not needs_with_buff.buffs.has_buff(CookingBuffs.BUFF_WELL_FED), "Buff well_fed expira após 3 h de jogo")
+
+	# Receita com 2 ingredientes opcionais (Chá de Amoras & Ervas)
+	var test_inv := Inventory.new()
+	var test_needs := NeedsSimulator.new()
+	var cs := CookingSystem.new()
+	var berry_tea: RecipeData = cs.get_recipe(&"berry_herb_tea")
+	test_inv.add_item(&"wild_berry", 1)
+	check(not cs.can_cook(berry_tea, test_inv), "Chá de Amoras & Ervas exige também wild_herb")
+	test_inv.add_item(&"wild_herb", 1)
+	check(cs.can_cook(berry_tea, test_inv), "Chá de Amoras & Ervas liberado com ambos os ingredientes")
+	check(cs.cook(berry_tea, test_inv, test_needs, false), "Cozinha Chá de Amoras & Ervas normal")
+	check(test_inv.get_count(&"wild_berry") == 0 and test_inv.get_count(&"wild_herb") == 0, "Receita de 2 ingredientes consome ambos")
+
+	# 2) Mini-ritual visual na UI (acerto na zona dourada -> Caprichado +35% conforto; erro -> prato normal sem queimar!)
+	var lot1: Dictionary = _world.layout.camp_lots[0]
+	var lot_pos: Vector2 = lot1["pos"]
+	var lot_yaw: float = float(lot1["yaw"])
+	var b := Basis(Vector3.UP, lot_yaw)
+	var stove_off: Vector3 = b * Vector3(0.0, 0.0, -1.75)
+	var stove_xz := Vector2(lot_pos.x + stove_off.x, lot_pos.y + stove_off.z)
+	check(_camp.place_at(&"camp_stove", stove_xz, lot_yaw), "Monta fogareiro para teste do mini-ritual")
+
+	var cam_off: Vector3 = b * Vector3(1.1, 0.0, -4.6)
+	var view_xz := Vector2(lot_pos.x + cam_off.x, lot_pos.y + cam_off.z)
+	var view_pos := Vector3(view_xz.x, _world.height_at(view_xz.x, view_xz.y) + 0.08, view_xz.y)
+	var look_dir := (stove_xz - view_xz).normalized()
+	_player.teleport_to(view_pos, atan2(-look_dir.x, -look_dir.y))
+	_player.set_view_mode(false, true)
+	await wait_frames(3)
+
+	var journal := NomadJournal.new()
+	var clip_cap := ClipCapture.new()
+	main.add_child(clip_cap)
+	clip_cap.setup(_world, _player, _camp, null, null, null)
+	var on_detail := func(rid: StringName, perfect: bool) -> void:
+		journal.record_recipe_cooked(rid, perfect)
+		if perfect:
+			clip_cap.mark_perfect_cook_window(rid, ClipCapture.PERFECT_COOK_WINDOW_SEC)
+	_camp.recipe_cooked_detailed.connect(on_detail)
+
+	_player.inventory.add_item(&"coffee_grounds", 2)
+	_player.inventory.add_item(&"ramen_pack", 2)
+	_player.inventory.add_item(&"marshmallow_pack", 1)
+
+	var ritual_ui: CookingRitualUI = _camp_ui.get_ritual_ui()
+	check(ritual_ui != null, "CampUI instancia CookingRitualUI")
+
+	# Acerto na zona dourada -> Café Coado Caprichado ★
+	_player.needs.comfort = 40.0
+	_player.needs.energy = 40.0
+	var coffee_rec: RecipeData = _camp.cooking.get_recipe(&"morning_coffee")
+	_camp_ui._start_cooking_ritual(coffee_rec, &"cooking")
+	ritual_ui.step(CookingRitualUI.DEFAULT_DURATION * 0.66)
+	check(ritual_ui.is_in_golden_zone(), "Barra do mini-ritual alcança zona dourada (~66%)")
+	await wait_frames(2)
+	await take_shot("camp_09_cooking_ritual")
+	check(ritual_ui.trigger_action(), "Toque na zona dourada gera prato Caprichado ★")
+	ritual_ui.step(0.8)
+	check(not _player.has_open_ui_menu(), "Mini-ritual restaura cursor e HUD após concluir")
+
+	var expected_caprichado_conf: float = 40.0 + coffee_rec.comfort_restore * 1.35
+	check_near(_player.needs.comfort, expected_caprichado_conf, 0.1, "Prato Caprichado aplica +35% de conforto")
+	check(_player.needs.buffs.has_buff(CookingBuffs.BUFF_WELL_FED), "Prato Caprichado ativa buff well_fed")
+	check(_player.needs.buffs.has_buff(CookingBuffs.BUFF_MORNING_COFFEE), "Café Coado ativa buff de velocidade morning_coffee")
+	check(journal.recipes_mastered.has(&"morning_coffee"), "Prato Caprichado registra maestria no NomadJournal")
+	check(clip_cap.is_perfect_cook_window_active(), "Prato Caprichado abre janela de 15s para clipe Culinária Perfeita")
+
+	var frame_cook: Dictionary = clip_cap.inspect_current_frame()
+	check((frame_cook["tags"] as Array).has(&"perfect_cooking"), "ClipCapture detecta tag perfect_cooking durante janela de 15s")
+	clip_cap.step_cooking_window(16.0)
+	check(not clip_cap.is_perfect_cook_window_active(), "Janela de Culinária Perfeita expira após 15s")
+
+	# Errar zona dourada ou deixar terminar -> sai prato normal (nunca queima/desperdiça!)
+	_player.needs.hunger = 30.0
+	var ramen_before_miss: int = _player.inventory.get_count(&"ramen_pack")
+	ritual_ui.start_ritual(_camp.cooking.get_recipe(&"hot_ramen"), _camp)
+	ritual_ui.step(0.5)
+	check(not ritual_ui.trigger_action(), "Clicar fora da zona dourada não acerta Caprichado")
+	ritual_ui.step(0.8)
+	check(_player.inventory.get_count(&"ramen_pack") == ramen_before_miss - 1, "Erro no mini-ritual consome 1 ingrediente para prato normal")
+	check(_player.needs.hunger >= 70.0, "Errar zona dourada nunca queima: prato normal recupera fome integralmente (%.1f)" % _player.needs.hunger)
+
+	# Timeout sem clicar -> também sai prato normal sem desperdiçar!
+	_player.needs.hunger = 30.0
+	ritual_ui.start_ritual(_camp.cooking.get_recipe(&"hot_ramen"), _camp)
+	ritual_ui.step(CookingRitualUI.DEFAULT_DURATION + 0.1)
+	ritual_ui.step(0.8)
+	check(_player.needs.hunger >= 70.0, "Deixar o tempo acabar sem clicar também entrega o prato normal sem queimar")
+
+	# Marshmallow na Brasa + Lenha na Fogueira Coletiva
+	_player.needs.comfort = 40.0
+	check(_camp.cook_recipe(&"roasted_marshmallow", false), "Marshmallow na Brasa funciona na Fogueira Coletiva")
+	check(_player.needs.comfort >= 65.0, "Marshmallow na Brasa eleva conforto (+26)")
+	_player.inventory.add_item(&"firewood", 1)
+	check(_camp.add_firewood_to_communal_firepit(), "Lenha na Fogueira Coletiva funciona e restaura conforto")
+
+	_camp.recipe_cooked_detailed.disconnect(on_detail)
+	clip_cap.queue_free()
+	check(_camp.pack_stove(), "Recolhe fogareiro após mini-ritual")
+	await wait_physics_frames(2)
 
 
 func _test_relax_spots_and_sitting_relax() -> void:

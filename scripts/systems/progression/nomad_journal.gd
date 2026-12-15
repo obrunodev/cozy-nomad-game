@@ -50,6 +50,9 @@ const RECIPE_IDS: Array[StringName] = [
 	&"camp_beans",
 	&"mushroom_stew",
 	&"warm_tea",
+	&"morning_coffee",
+	&"berry_herb_tea",
+	&"roasted_marshmallow",
 ]
 
 const RECIPE_NAMES: Dictionary[StringName, String] = {
@@ -57,6 +60,9 @@ const RECIPE_NAMES: Dictionary[StringName, String] = {
 	&"camp_beans": "Feijão de Acampamento",
 	&"mushroom_stew": "Ensopado de Cogumelos",
 	&"warm_tea": "Chá Quente de Ervas",
+	&"morning_coffee": "Café Coado da Manhã",
+	&"berry_herb_tea": "Chá de Amoras & Ervas",
+	&"roasted_marshmallow": "Marshmallow na Brasa",
 }
 
 const LOT_IDS: Array[StringName] = [

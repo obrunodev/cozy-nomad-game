@@ -371,10 +371,30 @@ func _test_end_to_end_purchase_old_car_and_drive() -> void:
 	var player: PlayerController = _session.player
 	var village: VillageManager = _session.village_manager
 
-	# 1) Playtest econômico: bico Tier 0 + vídeos no VibeTube -> valida compra/desbloqueio do 1º Carro (intacto para o futuro Hub)
-	check(village.accept_job(&"job_bridge_delivery"), "Aceita bico Tier 0 no início")
-	var reward0: int = village.job_board.try_complete_at_position(Vector3(3.0, 6.1, 17.0), player.needs)
-	check(reward0 == 35, "Conclui bico Tier 0 e recebe +$ 35")
+	# 1) Playtest econômico: bico Tier 0 físico (Suprimentos na Prainha com caixinha na bike) + VibeTube -> 1º Carro
+	check(village.accept_job(&"job_river_delivery"), "Aceita bico físico Tier 0 (Suprimentos na Prainha)")
+	check(_session.bike.is_delivery_cargo_visible(), "Caixote de entrega aparece acoplado na garupa da bike")
+	check(
+		village.job_board.try_complete_at_position(Vector3(43.5, 5.2, 45.5), player.needs) == 0,
+		"Bico de entrega física não conclui automaticamente só por proximidade"
+	)
+
+	var bike_pos := Vector3(40.6, world.height_at(40.6, 44.2) + 0.05, 44.2)
+	_session.bike.global_position = bike_pos
+	_session.bike.global_rotation = Vector3(0.0, deg_to_rad(-115.0), 0.0)
+	_session.bike.reset_physics_interpolation()
+	var cam_pos_2d := Vector2(38.6, 47.4)
+	var look_dir: Vector2 = Vector2(42.1, 45.0) - cam_pos_2d
+	var cam_yaw: float = atan2(-look_dir.x, -look_dir.y)
+	player.teleport_to(Vector3(cam_pos_2d.x, world.height_at(cam_pos_2d.x, cam_pos_2d.y) + 0.08, cam_pos_2d.y), cam_yaw)
+	player.set_view_mode(false, true)
+	await wait_frames(4)
+	await take_shot("drive_10_bike_cargo")
+
+	var reward0: int = village.job_board.complete_active_job(player.needs)
+	village.notify_job_completed(reward0)
+	check(reward0 == 45, "Conclui entrega física na Prainha e recebe +$ 45")
+	check(not _session.bike.is_delivery_cargo_visible(), "Caixote some da garupa da bike após conclusão da entrega")
 
 	_session.clip_capture.simulator.set_seed(90909)
 	player.teleport_to(Vector3(1.0, world.height_at(1.0, -54.0) + 0.08, -54.0), 0.0)

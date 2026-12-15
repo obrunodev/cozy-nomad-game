@@ -1,10 +1,11 @@
 class_name VillageManager
 extends Node
-## Coordena serviços do Camping Fase 1 (Recepção/Cantina, Mural de Bicos, Varanda Wi-Fi, Vestiário e Portão).
+## Coordena serviços do Camping Fase 1 (Recepção/Cantina, Mural de Bicos, Varanda Wi-Fi, Vestiário, Fogueira e Portão).
 
 signal open_station_ui(station_id: StringName)
 signal status_message(text: String)
 signal refuel_requested()
+signal job_state_changed()
 
 const OLD_CAR_PRICE: int = 450
 const FUEL_PRICE_PER_LITER: float = 2.0
@@ -19,18 +20,22 @@ var _hud: GameHUD = null
 var _lighting: WorldLighting = null
 var _journal: NomadJournal = null
 var _vibetube: VibeTubeSimulator = null
+var _clip_capture: ClipCapture = null
 var _current_day: int = 1
-var _job_beacon: MeshInstance3D = null
 
 
 func _ready() -> void:
 	if not Events.time_changed.is_connected(_on_time_changed):
 		Events.time_changed.connect(_on_time_changed)
+	if not Events.clip_captured.is_connected(_on_clip_captured):
+		Events.clip_captured.connect(_on_clip_captured)
 
 
 func _exit_tree() -> void:
 	if Events.time_changed.is_connected(_on_time_changed):
 		Events.time_changed.disconnect(_on_time_changed)
+	if Events.clip_captured.is_connected(_on_clip_captured):
+		Events.clip_captured.disconnect(_on_clip_captured)
 
 
 func setup(world: ValleyWorld, player: PlayerController, hud: GameHUD = null) -> void:
@@ -41,15 +46,18 @@ func setup(world: ValleyWorld, player: PlayerController, hud: GameHUD = null) ->
 		if not _world.village.station_activated.is_connected(_on_station_activated):
 			_world.village.station_activated.connect(_on_station_activated)
 		_world.village.set_display_car_sold(old_car_owned)
-	_build_job_beacon()
 
 
 func set_progression_sources(
-	journal: NomadJournal, vibetube: VibeTubeSimulator, lighting: WorldLighting = null
+	journal: NomadJournal,
+	vibetube: VibeTubeSimulator,
+	lighting: WorldLighting = null,
+	clip_capture: ClipCapture = null
 ) -> void:
 	_journal = journal
 	_vibetube = vibetube
 	_lighting = lighting
+	_clip_capture = clip_capture
 	if _lighting != null:
 		_current_day = _lighting.day_count
 
@@ -95,14 +103,60 @@ func buy_shop_item(item_id: StringName) -> bool:
 	return ok
 
 
+func sell_shop_item(item_id: StringName, qty: int = 1) -> bool:
+	if _player == null:
+		return false
+	var item: ItemData = shop.get_item(item_id)
+	var unit_price: int = shop.get_sell_price(item_id)
+	if item == null or unit_price <= 0:
+		return false
+	var ok: bool = shop.sell_item(item_id, _player.inventory, _player.needs, qty)
+	if ok:
+		status_message.emit("Vendeu %dx %s (+$ %d)" % [qty, item.display_name, unit_price * qty])
+	else:
+		status_message.emit("Sem quantidade suficiente na mochila.")
+	return ok
+
+
 func accept_job(job_id: StringName) -> bool:
 	var ok: bool = job_board.accept_job(job_id, get_max_vehicle_tier())
 	if ok and job_board.active_job != null:
-		_update_job_beacon()
-		status_message.emit("Bico aceito: %s → vá até %s" % [job_board.active_job.title, job_board.active_job.target_label])
+		job_state_changed.emit()
+		status_message.emit("Bico aceito: %s → %s" % [job_board.active_job.title, job_board.active_job.target_label])
 	else:
 		status_message.emit("Bico indisponível ou requer veículo melhor.")
 	return ok
+
+
+func cancel_active_job() -> void:
+	if job_board.active_job == null:
+		return
+	job_board.cancel_active_job()
+	job_state_changed.emit()
+	status_message.emit("Bico cancelado.")
+
+
+func notify_job_completed(reward: int, prefix_msg: String = "") -> void:
+	job_state_changed.emit()
+	var msg: String = (
+		"%s Bico concluído! +$ %d recebidos!" % [prefix_msg, reward]
+		if not prefix_msg.is_empty()
+		else "Bico concluído! +$ %d recebidos!" % reward
+	)
+	status_message.emit(msg)
+
+
+func check_photo_job_for_clip(clip: ClipData) -> bool:
+	if clip == null or _player == null or job_board.active_job == null:
+		return false
+	if job_board.active_job.kind != JobData.JobKind.PHOTO:
+		return false
+	if job_board.active_job.job_id == &"job_lake_photo" and clip.scenic_spot_id == &"poco_da_nascente":
+		var reward: int = job_board.complete_active_job(_player.needs)
+		if reward > 0:
+			notify_job_completed(reward, "Foto do Poço da Nascente capturada!")
+			return true
+	return false
 
 
 func try_buy_old_car() -> bool:
@@ -135,11 +189,11 @@ func _process(_delta: float) -> void:
 	if _hud != null:
 		_hud.set_signal_available(has_net)
 
-	if job_board.active_job != null:
+	# Bicos sem ação física exclusiva (ex.: Antena do Mirante Tier 1 com carro) concluem ao chegar no ponto
+	if job_board.active_job != null and not job_board.active_job.requires_physical_action:
 		var reward: int = job_board.try_complete_at_position(_player.global_position, _player.needs)
 		if reward > 0:
-			_update_job_beacon()
-			status_message.emit("Bico concluído! +$ %d recebidos!" % reward)
+			notify_job_completed(reward)
 
 
 func _on_station_activated(station_id: StringName, _actor: Node) -> void:
@@ -172,36 +226,11 @@ func _on_time_changed(day: int, _hour: float) -> void:
 	_current_day = maxi(1, day)
 
 
-func _build_job_beacon() -> void:
-	if _world == null:
+func _on_clip_captured(clip_id: StringName, _score: float) -> void:
+	if _clip_capture == null or _clip_capture.simulator == null:
 		return
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.22
-	cyl.bottom_radius = 0.40
-	cyl.height = 12.0
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.98, 0.80, 0.28, 0.48)
-	mat.emission_enabled = true
-	mat.emission = Color(0.98, 0.78, 0.24)
-	mat.emission_energy_multiplier = 1.4
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	_job_beacon = MeshInstance3D.new()
-	_job_beacon.name = "JobTargetBeacon"
-	_job_beacon.mesh = cyl
-	_job_beacon.material_override = mat
-	_job_beacon.visible = false
-	_world.add_child(_job_beacon)
-
-
-func _update_job_beacon() -> void:
-	if _job_beacon == null or _world == null:
-		return
-	if job_board.active_job == null:
-		_job_beacon.visible = false
-		return
-	var p: Vector2 = job_board.active_job.target_pos
-	var hy: float = _world.height_at(p.x, p.y)
-	_job_beacon.global_position = Vector3(p.x, hy + 6.0, p.y)
-	_job_beacon.visible = true
+	var all_clips: Array[ClipData] = _clip_capture.simulator.clips
+	for idx: int in range(all_clips.size() - 1, -1, -1):
+		if all_clips[idx].clip_id == clip_id:
+			check_photo_job_for_clip(all_clips[idx])
+			return
