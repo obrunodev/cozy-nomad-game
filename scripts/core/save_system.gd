@@ -217,7 +217,7 @@ func sanitize_state(raw: Dictionary[String, Variant]) -> Dictionary[String, Vari
 	if raw.has("forecast_seed"):
 		result["forecast_seed"] = maxi(1, _as_int(raw.get("forecast_seed", WeatherForecast.DEFAULT_SEED), WeatherForecast.DEFAULT_SEED))
 
-	for extra_key: String in ["bicycle", "inventory", "camp", "jobs", "journal"]:
+	for extra_key: String in ["bicycle", "inventory", "camp", "jobs", "journal", "social"]:
 		if raw.has(extra_key) and raw[extra_key] is Dictionary:
 			result[extra_key] = (raw[extra_key] as Dictionary).duplicate(true)
 
