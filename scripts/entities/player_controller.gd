@@ -63,12 +63,11 @@ var _yaw: float = 0.0
 var _facing_yaw: float = 0.0
 var _turn_rate: float = 0.0
 var _step_smooth_y: float = 0.0
-var _was_on_floor_foot: bool = true
-var _prev_vy_foot: float = 0.0
 var _sit_elapsed: float = 0.0
 var _camera_overlay_active: bool = false
 var _open_ui_menus: Array[StringName] = []
 var _field_gear: PlayerFieldGear = PlayerFieldGear.new()
+var locomotion: PlayerLocomotionHelper = PlayerLocomotionHelper.new()
 
 const DEFAULT_LAYER: int = PhysicsLayers.ACTORS
 const DEFAULT_MASK: int = (
@@ -230,6 +229,7 @@ func teleport_to(world_pos: Vector3, yaw_rad: float = 0.0) -> void:
 	rotation.y = _facing_yaw
 	camera_rig.reset_orbit()
 	_step_smooth_y = 0.0
+	locomotion.reset()
 	velocity = Vector3.ZERO
 	reset_physics_interpolation()
 	if camera_pivot != null:
@@ -273,6 +273,13 @@ func enter_state(next: PlayerState) -> void:
 		return
 	_exit_state(current_state)
 	current_state = next
+	if next == PlayerState.ON_FOOT or next == PlayerState.CAMERA_MODE:
+		locomotion.coyote_timer = 0.0
+		locomotion.jump_buffer_timer = 0.0
+		locomotion.is_sprinting = false
+	else:
+		locomotion.reset()
+	locomotion.sync_floor_state(is_on_floor(), velocity.y)
 	_enter_state_setup(next)
 	state_changed.emit(current_state)
 
@@ -398,7 +405,7 @@ func _physics_process(delta: float) -> void:
 		PlayerState.CAMP_SHELTER:
 			_step_needs(delta, &"resting")
 		PlayerState.CAMERA_MODE:
-			_physics_on_foot(delta * 0.55)
+			_physics_on_foot(delta)
 		PlayerState.UI_MENU:
 			_step_needs(delta, &"idle")
 		PlayerState.SITTING_RELAX:
@@ -415,73 +422,16 @@ func _physics_process(delta: float) -> void:
 
 
 func _physics_on_foot(delta: float) -> void:
-	var menu_locked: bool = has_open_ui_menu()
-	var move_in: Vector2 = Vector2.ZERO if menu_locked else _read_move_input()
-	var sprinting: bool = false if menu_locked else (_sim_sprint if _sim_active else Input.is_action_pressed(&"sprint"))
-	var speed: float = (SPRINT_SPEED if sprinting else WALK_SPEED) * needs.movement_speed_multiplier()
+	locomotion.step_on_foot(self, delta)
 
-	var move_yaw: float = tripod_move_yaw if tripod_move_active else _yaw
-	var cam_basis := Basis(Vector3.UP, move_yaw)
-	var forward: Vector3 = -cam_basis.z
-	var right: Vector3 = cam_basis.x
-	var wish_dir: Vector3 = (right * move_in.x + forward * move_in.y)
-	wish_dir.y = 0.0
-	if wish_dir.length_squared() > 1.0:
-		wish_dir = wish_dir.normalized()
 
-	# Em 3ª pessoa a pé o personagem gira suavemente para a direção do deslocamento;
-	# em 1ª pessoa (ou modo câmera) acompanha diretamente o yaw da visão.
-	if current_state == PlayerState.ON_FOOT and (is_third_person or tripod_move_active):
-		if wish_dir.length_squared() > 0.01:
-			var target_facing: float = atan2(-wish_dir.x, -wish_dir.z)
-			var prev_facing: float = _facing_yaw
-			_facing_yaw = wrapf(lerp_angle(_facing_yaw, target_facing, 1.0 - exp(-12.5 * delta)), -PI, PI)
-			var raw_rate: float = angle_difference(prev_facing, _facing_yaw) / maxf(delta, 0.001)
-			_turn_rate = lerpf(_turn_rate, clampf(raw_rate, -6.0, 6.0), 1.0 - exp(-14.0 * delta))
-		else:
-			_turn_rate = lerpf(_turn_rate, 0.0, 1.0 - exp(-12.0 * delta))
-		rotation.y = _facing_yaw
-		camera_rig.orbit_yaw = wrapf(_yaw - _facing_yaw, -PI, PI)
-	else:
-		_facing_yaw = _yaw
-		_turn_rate = 0.0
-		rotation.y = _facing_yaw
-		camera_rig.orbit_yaw = 0.0
+func is_sprinting_on_foot() -> bool:
+	return current_state == PlayerState.ON_FOOT and locomotion.is_sprinting
 
-	velocity.x = lerpf(velocity.x, wish_dir.x * speed, clampf(delta * 12.0, 0.0, 1.0))
-	velocity.z = lerpf(velocity.z, wish_dir.z * speed, clampf(delta * 12.0, 0.0, 1.0))
 
-	var was_floor: bool = is_on_floor()
-	var jumped: bool = false
-	if not was_floor:
-		velocity.y -= GRAVITY * delta
-	elif current_state != PlayerState.CAMERA_MODE and not _sim_active and not menu_locked and Input.is_action_just_pressed(&"jump"):
-		velocity.y = JUMP_VELOCITY
-		jumped = true
-
-	var wish_vel_xz := Vector3(velocity.x, 0.0, velocity.z)
-	move_and_slide()
-
-	if was_floor and not jumped and wish_dir.length_squared() > 0.04:
-		var climbed: float = StepClimbHelper.try_step_up(self, wish_vel_xz, delta, MAX_STEP_HEIGHT, 0.18)
-		if climbed > 0.0:
-			_step_smooth_y = clampf(_step_smooth_y - climbed, -0.30, 0.0)
-
-	if is_on_floor() and not _was_on_floor_foot and _prev_vy_foot < -2.4:
-		_field_gear.play_landing(_prev_vy_foot)
-	_was_on_floor_foot = is_on_floor()
-	_prev_vy_foot = velocity.y
-
-	if avatar_rig != null:
-		avatar_rig.update_on_foot(
-			delta, Vector2(velocity.x, velocity.z).length(), velocity.y,
-			is_on_floor(), sprinting, camera_rig.pitch, _turn_rate, is_third_person
-		)
-
-	if interaction != null and camera != null and not menu_locked:
-		interaction.update_target(self, camera_pivot.global_position, -camera.global_transform.basis.z)
-
-	_step_needs(delta, &"walking" if wish_dir.length_squared() > 0.04 else &"idle")
+func notify_foot_landing(impact_vy: float) -> void:
+	_field_gear.play_landing(impact_vy)
+	camera_rig.trigger_foot_landing(impact_vy)
 
 
 func _physics_riding_bike(delta: float) -> void:

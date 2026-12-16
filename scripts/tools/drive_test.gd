@@ -21,6 +21,7 @@ func run() -> void:
 	_session.player.activate_camera()
 
 	await _test_on_foot_and_hybrid_camera()
+	await FootFeelChecks.run_checks(self, _session)
 	await _test_step_up_deck_foot_and_bike()
 	await _test_bicycle_mount_bridge_curve_and_climb()
 	await BikeFeelChecks.run_checks(self, _session)
