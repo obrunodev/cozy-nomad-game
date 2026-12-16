@@ -42,14 +42,19 @@ func is_open() -> bool:
 func open_wardrobe(tab: StringName = &"") -> void:
 	if _player == null or _player.appearance == null:
 		return
+	var was_open: bool = is_open()
+	var prev_tab: StringName = _active_tab
 	if not tab.is_empty():
 		_active_tab = tab
 	if _camp != null:
 		_camp.cancel_tripod_recording("Gravação no tripé encerrada.")
-	if not is_open():
+	if not was_open:
 		_saved_yaw = _player.global_rotation.y
 		_preview_turn_yaw = 0.0
 		_cam_dir_world = _pick_open_camera_direction(_saved_yaw)
+		UIAudioBank.play_ui(self, UIAudioBank.get_menu_open_stream(), -8.0)
+	elif _active_tab != prev_tab:
+		UIAudioBank.play_ui(self, UIAudioBank.get_tab_switch_stream(), -8.0)
 	_panel.visible = true
 	_player.set_ui_menu_open(&"wardrobe", true)
 	_activate_preview_camera()
@@ -60,6 +65,7 @@ func close_menu() -> void:
 	if not is_open():
 		return
 	_panel.visible = false
+	UIAudioBank.play_ui(self, UIAudioBank.get_menu_close_stream(), -8.0)
 	if _preview_camera != null:
 		_preview_camera.current = false
 	if _player != null and is_instance_valid(_player):
@@ -92,6 +98,9 @@ func buy_or_equip_cosmetic(cosmetic_id: StringName) -> bool:
 	var cost: int = int(res.get("cost", 0))
 	var spec: Dictionary = res.get("spec", {}) as Dictionary
 	var item_name: String = String(spec.get("name", String(cosmetic_id)))
+	UIAudioBank.play_ui(self, UIAudioBank.get_wardrobe_equip_stream(), -6.0)
+	if cost > 0:
+		UIAudioBank.play_ui(self, UIAudioBank.get_shop_buy_stream(), -6.5)
 	if _hud != null:
 		if cost > 0:
 			_hud.show_toast("Comprou e vestiu %s (-$ %d)" % [item_name, cost], 3.0)
@@ -114,6 +123,7 @@ func set_appearance_color(slot: StringName, color: Color) -> void:
 		&"skin":
 			copy.skin_color = color
 	_player.apply_appearance_data(copy)
+	UIAudioBank.play_ui(self, UIAudioBank.get_tab_switch_stream(), -7.5)
 	if is_open():
 		_rebuild_contents()
 

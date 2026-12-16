@@ -134,6 +134,7 @@ func buy_shop_item(item_id: StringName) -> bool:
 	var cost: int = shop.get_effective_price(item, mult)
 	var ok: bool = shop.buy_item(item.item_id, _player.inventory, _player.needs, mult)
 	if ok:
+		UIAudioBank.play_ui(self, UIAudioBank.get_shop_buy_stream(), -6.0)
 		if item.item_id == &"bike_pannier":
 			bike_pannier_owned = true
 			if _bike != null and is_instance_valid(_bike):
@@ -156,6 +157,7 @@ func sell_shop_item(item_id: StringName, qty: int = 1) -> bool:
 		return false
 	var ok: bool = shop.sell_item(item_id, _player.inventory, _player.needs, qty)
 	if ok:
+		UIAudioBank.play_ui(self, UIAudioBank.get_shop_sell_stream(), -6.0)
 		status_message.emit("Vendeu %dx %s (+$ %d)" % [qty, item.display_name, unit_price * qty])
 	else:
 		status_message.emit("Sem quantidade suficiente na mochila.")
@@ -213,6 +215,7 @@ func try_buy_old_car() -> bool:
 	_player.inventory.set_capacity(24)
 	if _world != null and _world.village != null:
 		_world.village.set_display_car_sold(true)
+	UIAudioBank.play_ui(self, UIAudioBank.get_car_fanfare_stream(), -4.5)
 	Events.vehicle_purchased.emit(&"old_car")
 	status_message.emit("Parabéns! Você comprou o 1º Carro Velho! Bicos Tier 1 desbloqueados!")
 	return true

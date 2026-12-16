@@ -8,6 +8,7 @@ var _hud: GameHUD = null
 var _lighting: WorldLighting = null
 var _journal: NomadJournal = null
 var _forecast: WeatherForecast = null
+var _camp: CampManager = null
 
 var _viewfinder: VibeTubeViewfinder = null
 var _studio_panel: PanelContainer = null
@@ -34,7 +35,8 @@ func setup(
 	hud: GameHUD,
 	lighting: WorldLighting,
 	journal: NomadJournal = null,
-	forecast: WeatherForecast = null
+	forecast: WeatherForecast = null,
+	camp_manager: CampManager = null
 ) -> void:
 	_capture = capture
 	_player = player
@@ -42,6 +44,11 @@ func setup(
 	_lighting = lighting
 	_journal = journal
 	_forecast = forecast
+	_camp = camp_manager
+
+
+func bind_camp_manager(camp_manager: CampManager) -> void:
+	_camp = camp_manager
 
 
 func _process(delta: float) -> void:
@@ -80,6 +87,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_phone"):
 		if _studio_panel.visible:
 			close_all()
+			get_viewport().set_input_as_handled()
+		elif _camp != null and not _camp.placing_kind.is_empty():
 			get_viewport().set_input_as_handled()
 		elif _viewfinder.visible:
 			open_studio()
@@ -148,6 +157,9 @@ func open_viewfinder() -> void:
 func open_studio(tab_id: StringName = &"studio") -> void:
 	if _player == null or _capture == null:
 		return
+	var was_open: bool = is_studio_open()
+	if _camp != null and not _camp.placing_kind.is_empty():
+		_camp.cancel_placing()
 	_viewfinder.visible = false
 	_viewfinder.reset_hold()
 	_player.set_camera_overlay_active(false)
@@ -160,8 +172,10 @@ func open_studio(tab_id: StringName = &"studio") -> void:
 		_player.set_view_mode(_prev_view_before_camera, true)
 		_prev_state_before_camera = PlayerController.PlayerState.ON_FOOT
 	_studio_panel.visible = true
+	if not was_open:
+		UIAudioBank.play_ui(self, UIAudioBank.get_menu_open_stream(), -8.0)
 	_player.set_ui_menu_open(&"vibetube", true)
-	select_phone_tab(tab_id)
+	select_phone_tab(tab_id, false)
 
 	if tab_id == &"studio" and _capture.simulator.has_unseen_morning_summary():
 		open_morning_summary()
@@ -196,7 +210,9 @@ func open_morning_summary() -> void:
 		_tab_scrolls[_active_tab].visible = false
 
 
-func select_phone_tab(tab_id: StringName) -> void:
+func select_phone_tab(tab_id: StringName, play_sfx: bool = false) -> void:
+	if play_sfx and tab_id != _active_tab:
+		UIAudioBank.play_ui(self, UIAudioBank.get_tab_switch_stream(), -8.0)
 	_active_tab = tab_id
 	if _morning_modal != null and tab_id != &"studio":
 		_morning_modal.visible = false
@@ -209,6 +225,7 @@ func select_phone_tab(tab_id: StringName) -> void:
 
 
 func close_all() -> void:
+	var was_open: bool = is_studio_open() or is_viewfinder_open()
 	if _studio_panel_view != null:
 		_studio_panel_view.release_title_focus()
 	if _viewfinder != null:
@@ -218,6 +235,8 @@ func close_all() -> void:
 		_morning_modal.visible = false
 	if _studio_panel != null:
 		_studio_panel.visible = false
+	if was_open:
+		UIAudioBank.play_ui(self, UIAudioBank.get_menu_close_stream(), -8.0)
 	if _player != null:
 		_player.set_camera_overlay_active(false)
 		_player.set_ui_menu_open(&"vibetube", false)
@@ -393,7 +412,7 @@ func _add_phone_tab_button(parent: HBoxContainer, tab_id: StringName, label: Str
 	var btn := Button.new()
 	btn.text = label
 	btn.custom_minimum_size = Vector2(106.0, 28.0)
-	btn.pressed.connect(func() -> void: select_phone_tab(tab_id))
+	btn.pressed.connect(func() -> void: select_phone_tab(tab_id, true))
 	parent.add_child(btn)
 	_tab_buttons[tab_id] = btn
 

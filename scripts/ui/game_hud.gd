@@ -3,6 +3,11 @@ extends CanvasLayer
 ## HUD enxuta e acolhedora exibindo necessidades, dinheiro, modo/câmera e prompt de interação.
 ## Contém apenas apresentação (nenhuma regra de gameplay aqui).
 
+const TOAST_BASE_TOP: float = 18.0
+const TOAST_BASE_BOTTOM: float = 54.0
+const PROMPT_BASE_TOP: float = -98.0
+const PROMPT_BASE_BOTTOM: float = -60.0
+
 var _player: PlayerController = null
 var _hunger_bar: ProgressBar = null
 var _energy_bar: ProgressBar = null
@@ -21,10 +26,14 @@ var _morning_badge_visible: bool = false
 var _morning_pulse_time: float = 0.0
 var _prompt_panel: PanelContainer = null
 var _prompt_label: Label = null
+var _prompt_tween: Tween = null
+var _prompt_shown: bool = false
 var _toast_panel: PanelContainer = null
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
 var _toast_queue: Array[Dictionary] = []
+var _toast_tween: Tween = null
+var _toast_hiding: bool = false
 
 var _forecast: WeatherForecast = null
 var _day_number: int = 1
@@ -87,10 +96,18 @@ func set_morning_badge(visible_flag: bool, text: String = "★ Novo resumo! [Tab
 		_morning_pulse_time = 0.0
 
 
+func is_toast_visible() -> bool:
+	return _toast_panel != null and _toast_panel.visible and not _toast_hiding
+
+
+func is_prompt_visible() -> bool:
+	return _prompt_panel != null and _prompt_panel.visible and _prompt_shown
+
+
 func show_toast(message: String, duration: float = 3.0) -> void:
 	if _toast_label == null or _toast_panel == null or message.is_empty():
 		return
-	if _toast_timer > 0.0 and _toast_panel.visible:
+	if _toast_timer > 0.0 and _toast_panel.visible and not _toast_hiding:
 		if _toast_label.text == message:
 			_toast_timer = maxf(_toast_timer, duration)
 			return
@@ -101,9 +118,7 @@ func show_toast(message: String, duration: float = 3.0) -> void:
 			_toast_queue.append({"msg": message, "dur": duration})
 			_toast_timer = minf(_toast_timer, 1.8)
 		return
-	_toast_label.text = message
-	_toast_panel.visible = true
-	_toast_timer = duration
+	_show_toast_panel(message, duration)
 
 
 func _process(delta: float) -> void:
@@ -112,11 +127,9 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0:
 			if not _toast_queue.is_empty():
 				var nxt: Dictionary = _toast_queue.pop_front() as Dictionary
-				_toast_label.text = String(nxt.get("msg", ""))
-				_toast_panel.visible = true
-				_toast_timer = float(nxt.get("dur", 3.0))
-			elif _toast_panel != null:
-				_toast_panel.visible = false
+				_show_toast_panel(String(nxt.get("msg", "")), float(nxt.get("dur", 3.0)))
+			else:
+				_hide_toast_panel()
 	if _morning_badge != null and _morning_badge_visible:
 		_morning_pulse_time += delta
 		var pulse: float = 0.72 + 0.28 * (0.5 + 0.5 * sin(_morning_pulse_time * 4.5))
@@ -187,8 +200,92 @@ func _refresh_immediately() -> void:
 		prompt_text = _player.interaction.current_prompt
 
 	if _prompt_panel != null and _prompt_label != null:
-		_prompt_panel.visible = not prompt_text.is_empty()
-		_prompt_label.text = prompt_text
+		var want_prompt: bool = not prompt_text.is_empty()
+		if want_prompt:
+			_prompt_label.text = prompt_text
+		if want_prompt != _prompt_shown:
+			_set_prompt_visible_smooth(want_prompt)
+
+
+func _show_toast_panel(message: String, duration: float) -> void:
+	_toast_label.text = message
+	_toast_timer = duration
+	_toast_hiding = false
+	if _toast_tween != null and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_toast_panel.visible = true
+	if DisplayServer.get_name() == "headless":
+		_toast_panel.modulate.a = 1.0
+		_set_toast_y_offset(0.0)
+		return
+	_toast_panel.modulate.a = 0.0
+	_set_toast_y_offset(-10.0)
+	_toast_tween = create_tween().set_parallel(true)
+	_toast_tween.tween_property(_toast_panel, ^"modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_toast_tween.tween_method(_set_toast_y_offset, -10.0, 0.0, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _hide_toast_panel() -> void:
+	if _toast_panel == null or not _toast_panel.visible:
+		return
+	if DisplayServer.get_name() == "headless":
+		_toast_hiding = false
+		_toast_panel.visible = false
+		_toast_panel.modulate.a = 1.0
+		_set_toast_y_offset(0.0)
+		return
+	if _toast_hiding:
+		return
+	_toast_hiding = true
+	if _toast_tween != null and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_toast_tween = create_tween().set_parallel(true)
+	_toast_tween.tween_property(_toast_panel, ^"modulate:a", 0.0, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_toast_tween.tween_method(_set_toast_y_offset, _toast_panel.offset_top - TOAST_BASE_TOP, -8.0, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_toast_tween.chain().tween_callback(func() -> void:
+		if _toast_panel != null and _toast_hiding:
+			_toast_panel.visible = false
+			_toast_hiding = false
+	)
+
+
+func _set_prompt_visible_smooth(want_visible: bool) -> void:
+	_prompt_shown = want_visible
+	if _prompt_tween != null and _prompt_tween.is_valid():
+		_prompt_tween.kill()
+	if DisplayServer.get_name() == "headless":
+		_prompt_panel.visible = want_visible
+		_prompt_panel.modulate.a = 1.0
+		_set_prompt_y_offset(0.0)
+		return
+	if want_visible:
+		if not _prompt_panel.visible:
+			_prompt_panel.modulate.a = 0.0
+			_set_prompt_y_offset(10.0)
+		_prompt_panel.visible = true
+		_prompt_tween = create_tween().set_parallel(true)
+		_prompt_tween.tween_property(_prompt_panel, ^"modulate:a", 1.0, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_prompt_tween.tween_method(_set_prompt_y_offset, _prompt_panel.offset_top - PROMPT_BASE_TOP, 0.0, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else:
+		_prompt_tween = create_tween().set_parallel(true)
+		_prompt_tween.tween_property(_prompt_panel, ^"modulate:a", 0.0, 0.13).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_prompt_tween.tween_method(_set_prompt_y_offset, _prompt_panel.offset_top - PROMPT_BASE_TOP, 8.0, 0.13).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_prompt_tween.chain().tween_callback(func() -> void:
+			if _prompt_panel != null and not _prompt_shown:
+				_prompt_panel.visible = false
+		)
+
+
+func _set_toast_y_offset(dy: float) -> void:
+	if _toast_panel != null:
+		_toast_panel.offset_top = TOAST_BASE_TOP + dy
+		_toast_panel.offset_bottom = TOAST_BASE_BOTTOM + dy
+
+
+func _set_prompt_y_offset(dy: float) -> void:
+	if _prompt_panel != null:
+		_prompt_panel.offset_top = PROMPT_BASE_TOP + dy
+		_prompt_panel.offset_bottom = PROMPT_BASE_BOTTOM + dy
 
 
 func _on_time_changed(day: int, hour: float) -> void:

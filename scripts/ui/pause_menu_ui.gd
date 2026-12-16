@@ -79,11 +79,12 @@ func is_pause_open() -> bool:
 func open_pause_menu(tab: StringName = &"pause") -> void:
 	if _panel == null or _backdrop == null:
 		return
-	_is_open = true
 	_backdrop.visible = true
 	_panel.visible = true
 	_sync_controls_from_settings()
 	_select_tab(tab)
+	_is_open = true
+	UIAudioBank.play_ui(self, UIAudioBank.get_menu_open_stream(), -8.0)
 	if _player != null:
 		_player.set_ui_menu_open(&"pause", true)
 
@@ -92,6 +93,7 @@ func close_pause_menu() -> void:
 	if not _is_open:
 		return
 	_is_open = false
+	UIAudioBank.play_ui(self, UIAudioBank.get_menu_close_stream(), -8.0)
 	if _backdrop != null:
 		_backdrop.visible = false
 	if _panel != null:
@@ -118,6 +120,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _select_tab(tab_id: StringName) -> void:
+	if _is_open and tab_id != _active_tab:
+		UIAudioBank.play_ui(self, UIAudioBank.get_tab_switch_stream(), -8.0)
 	_active_tab = tab_id
 	for key: StringName in _tab_pages.keys():
 		_tab_pages[key].visible = (key == tab_id)
