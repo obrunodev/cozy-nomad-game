@@ -179,10 +179,14 @@ func publish_video(
 		var r_money: int = maxi(0, int(ms.get("reward_money", 0)))
 		if r_money > 0 and needs != null:
 			needs.add_money(r_money)
+		var r_cosmetic: StringName = ms.get("reward_cosmetic_id", &"") as StringName
+		var ms_title: String = String(ms.get("title", ""))
+		if not r_cosmetic.is_empty():
+			pending_item_rewards.append({"item_id": r_cosmetic, "qty": 1, "is_cosmetic": true, "title": ms_title})
 		var r_item: StringName = ms.get("reward_item_id", &"") as StringName
 		var r_qty: int = maxi(1, int(ms.get("reward_item_qty", 1)))
-		if not r_item.is_empty():
-			pending_item_rewards.append({"item_id": r_item, "qty": r_qty, "title": String(ms.get("title", ""))})
+		if not r_item.is_empty() and r_item != r_cosmetic:
+			pending_item_rewards.append({"item_id": r_item, "qty": r_qty, "is_cosmetic": false, "title": ms_title})
 		Events.vibetube_milestone_completed.emit(ms["id"] as StringName, r_money, r_item)
 
 	Events.video_published.emit(video.video_id)
@@ -392,8 +396,10 @@ func is_request_fulfilled_on_day(day: int) -> bool:
 	return fulfilled_request_days.has(day)
 
 
-## Entrega itens de permuta pendentes quando existirem no catálogo da loja/inventário.
-func deliver_pending_rewards(inventory: Inventory, shop: ShopSystem = null) -> Array[StringName]:
+## Entrega itens e cosméticos de permuta pendentes quando existirem no catálogo da loja/guarda-roupa.
+func deliver_pending_rewards(
+	inventory: Inventory, shop: ShopSystem = null, cosmetic_unlock_cb: Callable = Callable()
+) -> Array[StringName]:
 	var delivered: Array[StringName] = []
 	if inventory == null or pending_item_rewards.is_empty():
 		return delivered
@@ -401,12 +407,18 @@ func deliver_pending_rewards(inventory: Inventory, shop: ShopSystem = null) -> A
 	for entry: Dictionary in pending_item_rewards:
 		var item_id: StringName = entry.get("item_id", &"") as StringName
 		var qty: int = maxi(1, int(entry.get("qty", 1)))
+		var is_cosmetic: bool = bool(entry.get("is_cosmetic", false)) or AvatarCosmeticsHelper.is_cosmetic_id(item_id)
+		if is_cosmetic:
+			if cosmetic_unlock_cb.is_valid():
+				cosmetic_unlock_cb.call(item_id)
+			delivered.append(item_id)
+			continue
 		var known_in_shop: bool = shop != null and shop.get_item(item_id) != null
 		if known_in_shop and inventory.free_units() >= qty:
 			if inventory.add_item(item_id, qty):
 				delivered.append(item_id)
 				continue
-		# Mantém desacoplado caso cosméticos futuros (Issue #17) ainda não estejam no catálogo
+		# Mantém desacoplado caso recompensas futuras (ex.: 5K) ainda não tenham item físico
 		if not known_in_shop:
 			delivered.append(item_id)
 		else:
@@ -444,11 +456,7 @@ func to_dict() -> Dictionary[String, Variant]:
 		req_days_out.append(d)
 	var rew_out: Array[Dictionary] = []
 	for r: Dictionary in pending_item_rewards:
-		rew_out.append({
-			"item_id": String(r.get("item_id", "")),
-			"qty": maxi(1, int(r.get("qty", 1))),
-			"title": String(r.get("title", "")),
-		})
+		rew_out.append({"item_id": String(r.get("item_id", "")), "qty": maxi(1, int(r.get("qty", 1))), "is_cosmetic": bool(r.get("is_cosmetic", false)), "title": String(r.get("title", ""))})
 
 	var out: Dictionary[String, Variant] = {
 		"subscribers": subscribers,
@@ -551,7 +559,7 @@ func from_dict(data: Dictionary) -> void:
 				var rd: Dictionary = item as Dictionary
 				var iid: StringName = StringName(String(rd.get("item_id", "")))
 				if not iid.is_empty():
-					pending_item_rewards.append({"item_id": iid, "qty": maxi(1, int(rd.get("qty", 1))), "title": String(rd.get("title", ""))})
+					pending_item_rewards.append({"item_id": iid, "qty": maxi(1, int(rd.get("qty", 1))), "is_cosmetic": bool(rd.get("is_cosmetic", false)), "title": String(rd.get("title", ""))})
 
 
 func _sanitize_summary_dict(sd: Dictionary) -> Dictionary:

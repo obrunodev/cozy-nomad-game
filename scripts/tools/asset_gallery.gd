@@ -10,6 +10,11 @@ const BICYCLE_SCENE: PackedScene = preload("res://scenes/vehicles/bicycle.tscn")
 const TENT_SCENE: PackedScene = preload("res://scenes/camp/tent.tscn")
 const STOVE_SCENE: PackedScene = preload("res://scenes/camp/camp_stove.tscn")
 const OLD_CAR_SCENE: PackedScene = preload("res://scenes/vehicles/old_car.tscn")
+const FOLDING_CHAIR_SCENE: PackedScene = preload("res://scenes/camp/folding_chair.tscn")
+const CAMP_LIGHTS_SCENE: PackedScene = preload("res://scenes/camp/camp_lights.tscn")
+const CAMP_RADIO_SCENE: PackedScene = preload("res://scenes/camp/camp_radio.tscn")
+const TRIPOD_SCENE: PackedScene = preload("res://scenes/camp/camera_tripod.tscn")
+const PLAQUE_SCENE: PackedScene = preload("res://scenes/camp/vibetube_plaque.tscn")
 
 var _stage: Node3D = null
 var _cam: Camera3D = null
@@ -34,6 +39,13 @@ func run() -> void:
 		{"name": "ScenicSpot", "node": _make_scenic_sample(), "x": 6.2, "min_h": 1.90, "max_h": 2.30},
 		{"name": "RoundTree", "node": ROUND_TREE_SCENE.instantiate(), "x": 9.4, "min_h": 4.80, "max_h": 6.20},
 		{"name": "PineTree", "node": PINE_SCENE.instantiate(), "x": 13.4, "min_h": 6.50, "max_h": 7.60},
+		{"name": "Player_Wardrobe", "node": _make_wardrobe_player_sample(), "x": 16.8, "min_h": 1.72, "max_h": 2.02},
+		{"name": "Bike_Pannier", "node": _make_pannier_bicycle_sample(), "x": 18.8, "min_h": 0.95, "max_h": 1.22},
+		{"name": "FoldingChair", "node": FOLDING_CHAIR_SCENE.instantiate(), "x": 20.6, "min_h": 0.78, "max_h": 0.96},
+		{"name": "CampRadio", "node": CAMP_RADIO_SCENE.instantiate(), "x": 22.0, "min_h": 0.35, "max_h": 0.56},
+		{"name": "VibeTubePlaque", "node": PLAQUE_SCENE.instantiate(), "x": 23.4, "min_h": 0.85, "max_h": 1.05},
+		{"name": "CameraTripod", "node": TRIPOD_SCENE.instantiate(), "x": 25.0, "min_h": 1.32, "max_h": 1.56},
+		{"name": "CampLights", "node": CAMP_LIGHTS_SCENE.instantiate(), "x": 27.6, "min_h": 1.98, "max_h": 2.26},
 	]
 
 	for entry: Dictionary in entries:
@@ -58,7 +70,7 @@ func run() -> void:
 			"Gallery %s altura dentro de [%.2f, %.2f] m (obtido %.2f m)" % [ename, min_h, max_h, aabb.size.y]
 		)
 
-	# Regressão anti-z-fighting: cabelo e cabeça do avatar nunca compartilham faces frontais/laterais coplanares
+	# Regressão anti-z-fighting e folga de chapéus/cosméticos (#17)
 	var head_aabb: AABB = EntityMeshes.get_player_head_mesh().get_aabb()
 	var hair_aabb: AABB = EntityMeshes.get_player_hair_mesh().get_aabb()
 	check(
@@ -69,6 +81,23 @@ func run() -> void:
 		absf(hair_aabb.position.x - head_aabb.position.x) >= 0.01,
 		"Avatar: laterais do cabelo afastadas da cabeça sem z-fighting (delta_x=%.3f)" % absf(hair_aabb.position.x - head_aabb.position.x)
 	)
+	for hat_id: StringName in [&"trail_cap", &"nomad_beanie", &"explorer_hat", &"vibetube_cap"]:
+		var hm: ArrayMesh = AvatarCosmeticsMeshes.get_hat_mesh(hat_id)
+		check(hm != null, "Malha do chapéu '%s' disponível" % String(hat_id))
+		if hm != null:
+			var ha: AABB = hm.get_aabb()
+			check(ha.end.y >= hair_aabb.end.y + 0.014, "Chapéu '%s' mantém folga >= 1,4 cm acima do cabelo" % String(hat_id))
+
+	var wp: PlayerController = entries[10]["node"] as PlayerController
+	if wp != null and wp.avatar_rig != null:
+		var h_mi: MeshInstance3D = wp.avatar_rig.hair_hat_slot.get_node_or_null("PlayerHatMesh") as MeshInstance3D
+		var c_mi: MeshInstance3D = wp.avatar_rig.torso_pivot.get_node_or_null("RaincoatExtrasMesh") as MeshInstance3D
+		check(
+			h_mi != null and c_mi != null
+			and h_mi.layers == PhysicsLayers.RENDER_PLAYER_FIRST_PERSON_HIDDEN
+			and c_mi.layers == PhysicsLayers.RENDER_PLAYER_FIRST_PERSON_HIDDEN,
+			"Player_Wardrobe herda layer oculto da 1ª pessoa no chapéu e capa"
+		)
 
 	if not is_headless and not shots_dir.is_empty():
 		# Foto 1: vista frontal (câmera em -Z olhando para +Z, vendo a frente -Z de cada asset)
@@ -83,6 +112,12 @@ func run() -> void:
 		_cam.reset_physics_interpolation()
 		await take_shot("gallery_02_side")
 
+		# Foto 3: close-up dos novos assets da Issue #17 (Wardrobe, Alforje e props do cantinho)
+		_cam.position = Vector3(22.2, 2.8, -9.2)
+		_cam.look_at(Vector3(22.2, 1.15, 0.0), Vector3.UP)
+		_cam.reset_physics_interpolation()
+		await take_shot("gallery_03_issue17")
+
 	finish()
 
 
@@ -95,6 +130,24 @@ func _make_player_sample() -> Node3D:
 func _make_bicycle_sample() -> Node3D:
 	var b: BicycleController = BICYCLE_SCENE.instantiate() as BicycleController
 	b.process_mode = Node.PROCESS_MODE_DISABLED
+	return b
+
+
+func _make_wardrobe_player_sample() -> Node3D:
+	var p: PlayerController = PLAYER_SCENE.instantiate() as PlayerController
+	p.process_mode = Node.PROCESS_MODE_DISABLED
+	var app := AvatarAppearanceData.create_default()
+	AvatarCosmeticsHelper.equip_cosmetic(app, &"raincoat_yellow")
+	AvatarCosmeticsHelper.equip_cosmetic(app, &"explorer_hat")
+	AvatarCosmeticsHelper.equip_cosmetic(app, &"mustard_retro")
+	p.appearance = app
+	return p
+
+
+func _make_pannier_bicycle_sample() -> Node3D:
+	var b: BicycleController = BICYCLE_SCENE.instantiate() as BicycleController
+	b.process_mode = Node.PROCESS_MODE_DISABLED
+	b.pannier_equipped = true
 	return b
 
 
@@ -144,7 +197,7 @@ func _setup_isolated_studio() -> void:
 
 func _setup_meter_grid_floor() -> void:
 	var floor_mesh := PlaneMesh.new()
-	floor_mesh.size = Vector2(32.0, 20.0)
+	floor_mesh.size = Vector2(56.0, 20.0)
 
 	var grid_shader := Shader.new()
 	grid_shader.code = """
@@ -174,6 +227,7 @@ void fragment() {
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = floor_mesh
+	mi.position = Vector3(7.0, 0.0, 0.0)
 	mi.material_override = mat
 	_stage.add_child(mi)
 

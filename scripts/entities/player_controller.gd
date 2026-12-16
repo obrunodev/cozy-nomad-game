@@ -43,6 +43,8 @@ var vehicle_prefers_third_person: bool = true
 
 var needs: NeedsSimulator = NeedsSimulator.new()
 var inventory: Inventory = Inventory.new()
+var appearance: AvatarAppearanceData = AvatarAppearanceData.create_default()
+var unlocked_cosmetics: Array[StringName] = AvatarCosmeticsHelper.default_unlocked()
 var interaction: InteractionComponent = null
 var avatar_rig: PlayerAvatarRig = null
 var camera_rig: PlayerCameraRig = PlayerCameraRig.new()
@@ -54,6 +56,8 @@ var active_fishing: Node = null
 var is_sheltered: bool = false
 var is_raining: bool = false
 var near_campfire: bool = false
+var tripod_move_active: bool = false
+var tripod_move_yaw: float = 0.0
 
 var _yaw: float = 0.0
 var _facing_yaw: float = 0.0
@@ -115,8 +119,11 @@ func setup(p_surface_mask: SurfaceMask) -> void:
 
 
 func activate_camera() -> void:
+	if camera_pivot != null:
+		camera_pivot.reset_physics_interpolation()
 	if camera != null:
 		camera.current = true
+		camera.reset_physics_interpolation()
 
 
 func get_aim_yaw() -> float:
@@ -144,6 +151,28 @@ func align_facing_yaw(target_yaw: float, reset_interp: bool = false) -> void:
 
 func set_camera_overlay_active(active: bool) -> void:
 	_camera_overlay_active = active
+
+
+func get_rain_protection() -> float:
+	return appearance.get_rain_protection() if appearance != null else 0.0
+
+
+func apply_appearance_data(p_app: AvatarAppearanceData) -> void:
+	if p_app == null:
+		return
+	appearance = p_app
+	if avatar_rig != null:
+		avatar_rig.apply_appearance(appearance)
+	Events.appearance_changed.emit()
+
+
+func unlock_cosmetic(cosmetic_id: StringName) -> bool:
+	return AvatarCosmeticsHelper.unlock_id(unlocked_cosmetics, cosmetic_id)
+
+
+func set_tripod_move_override(active: bool, cam_yaw: float = 0.0) -> void:
+	tripod_move_active = active
+	tripod_move_yaw = wrapf(cam_yaw, -PI, PI)
 
 
 func is_flashlight_on() -> bool:
@@ -312,8 +341,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not is_third_person:
 				camera_rig.orbit_yaw = clampf(camera_rig.orbit_yaw, deg_to_rad(-115.0), deg_to_rad(115.0))
 			_yaw = wrapf(_facing_yaw + camera_rig.orbit_yaw, -PI, PI)
-		elif current_state == PlayerState.ON_FOOT and is_third_person:
-			# Em 3ª pessoa a pé, o mouse orbita livremente sem travar o corpo do personagem
+		elif current_state == PlayerState.ON_FOOT and (is_third_person or tripod_move_active):
+			# Em 3ª pessoa a pé (ou vlog no tripé), o mouse orbita livremente sem travar o corpo do personagem
 			_yaw = wrapf(_yaw - motion.relative.x * sens, -PI, PI)
 			camera_rig.orbit_yaw = wrapf(_yaw - _facing_yaw, -PI, PI)
 		else:
@@ -399,7 +428,8 @@ func _physics_on_foot(delta: float) -> void:
 	var sprinting: bool = false if menu_locked else (_sim_sprint if _sim_active else Input.is_action_pressed(&"sprint"))
 	var speed: float = (SPRINT_SPEED if sprinting else WALK_SPEED) * needs.movement_speed_multiplier()
 
-	var cam_basis := Basis(Vector3.UP, _yaw)
+	var move_yaw: float = tripod_move_yaw if tripod_move_active else _yaw
+	var cam_basis := Basis(Vector3.UP, move_yaw)
 	var forward: Vector3 = -cam_basis.z
 	var right: Vector3 = cam_basis.x
 	var wish_dir: Vector3 = (right * move_in.x + forward * move_in.y)
@@ -409,7 +439,7 @@ func _physics_on_foot(delta: float) -> void:
 
 	# Em 3ª pessoa a pé o personagem gira suavemente para a direção do deslocamento;
 	# em 1ª pessoa (ou modo câmera) acompanha diretamente o yaw da visão.
-	if current_state == PlayerState.ON_FOOT and is_third_person:
+	if current_state == PlayerState.ON_FOOT and (is_third_person or tripod_move_active):
 		if wish_dir.length_squared() > 0.01:
 			var target_facing: float = atan2(-wish_dir.x, -wish_dir.z)
 			var prev_facing: float = _facing_yaw
@@ -504,7 +534,7 @@ func _physics_sitting_relax(delta: float) -> void:
 
 func _step_needs(delta: float, activity: StringName) -> void:
 	var day_sec: float = maxf(GameSettings.day_duration_seconds, 60.0)
-	needs.step((delta / day_sec) * 24.0, activity, is_sheltered, is_raining, near_campfire)
+	needs.step((delta / day_sec) * 24.0, activity, is_sheltered, is_raining, near_campfire, get_rain_protection())
 
 
 func _handle_interact_input() -> void:
@@ -561,5 +591,5 @@ func _ensure_avatar_visuals() -> void:
 	avatar_rig = PlayerAvatarRig.new()
 	avatar_rig.name = "AvatarRig"
 	visual_root.add_child(avatar_rig)
-	avatar_rig.setup(backpack_slot)
+	avatar_rig.setup(backpack_slot, appearance)
 	avatar_rig.footstep_triggered.connect(_on_footstep_triggered)

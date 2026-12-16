@@ -14,6 +14,7 @@ func run() -> void:
 	_test_trends_comments_and_milestones()
 	_test_thumbnail_cache_lru_and_headless()
 	await _test_full_capture_publish_payout_flow()
+	await TripodEconomyChecks.run_all(self, main)
 	finish()
 
 

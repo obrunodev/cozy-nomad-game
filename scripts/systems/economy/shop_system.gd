@@ -17,6 +17,7 @@ const SELL_PRICES: Dictionary[StringName, int] = {
 var catalog: Array[ItemData] = []
 var forage_items: Array[ItemData] = []
 var fish_items: Array[ItemData] = []
+var reward_items: Array[ItemData] = []
 
 
 func _init() -> void:
@@ -30,26 +31,34 @@ func _init() -> void:
 		ItemData.make(&"trail_mix", "Mix de Castanhas", ItemData.ItemCategory.SNACK, 10, 22.0, 4.0, 5.0),
 		ItemData.make(&"pet_treat", "Petisco pro Pipoca", ItemData.ItemCategory.COLLECTIBLE, 12),
 		ItemData.make(&"fishing_rod", "Vara de Pesca Telescópica", ItemData.ItemCategory.EQUIPMENT, FishingSystem.ROD_PRICE),
+		ItemData.make(&"bike_pannier", "Upgrade Bike: Alforje & Cestinha", ItemData.ItemCategory.EQUIPMENT, 120),
 		ItemData.make(&"tent_igloo", "Upgrade: Barraca Iglu Conforto", ItemData.ItemCategory.EQUIPMENT, 180),
 		ItemData.make(&"fuel_can", "Galão Reserva (15L)", ItemData.ItemCategory.EQUIPMENT, 30),
 	]
+	for prop_item: ItemData in CampPropCatalog.create_shop_items():
+		catalog.append(prop_item)
 	forage_items = [
 		ItemData.make(&"wild_berry", "Amoras Silvestres", ItemData.ItemCategory.SNACK, 12, 14.0, 8.0, 2.0),
 		ItemData.make(&"firewood", "Lenha / Galhos Secos", ItemData.ItemCategory.COLLECTIBLE, 10),
 	]
 	fish_items = FishingSystem.create_fish_item_data()
+	reward_items = CampPropCatalog.create_reward_items()
 
 
 func get_item(item_id: StringName) -> ItemData:
+	var norm_id: StringName = CampPropCatalog.normalize_id(item_id)
 	for item: ItemData in catalog:
-		if item.item_id == item_id:
+		if item.item_id == norm_id:
 			return item
 	for f_item: ItemData in forage_items:
-		if f_item.item_id == item_id:
+		if f_item.item_id == norm_id:
 			return f_item
 	for fish_item: ItemData in fish_items:
-		if fish_item.item_id == item_id:
+		if fish_item.item_id == norm_id:
 			return fish_item
+	for r_item: ItemData in reward_items:
+		if r_item.item_id == norm_id:
+			return r_item
 	return null
 
 
@@ -104,7 +113,12 @@ func buy_item(
 			return false
 		inventory.add_item(&"tent_igloo", 1)
 		return true
-	if item_id == &"fishing_rod" and inventory.has_item(&"fishing_rod"):
+	if item_id == &"bike_pannier":
+		if not needs.try_spend_money(cost):
+			return false
+		inventory.set_capacity(maxi(24, inventory.max_units))
+		return true
+	if (item_id == &"fishing_rod" or CampPropCatalog.is_extra_prop(item_id)) and inventory.has_item(item.item_id):
 		return false
 	if inventory.free_units() < 1:
 		return false

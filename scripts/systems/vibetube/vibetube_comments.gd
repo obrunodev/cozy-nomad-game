@@ -108,6 +108,18 @@ const TAG_TEMPLATES: Dictionary[StringName, Array] = {
 		"Eu só vim assistir por causa desse vira-lata caramelo fofo demais!",
 		"Mais takes do Pipoca acompanhando a trilha por favor!! 10/10",
 	],
+	&"cozy_camp_lights": [
+		"Esse varal de luzinhas na barraca deixou o acampamento de cinema!!",
+		"A vibe acolhedora dessas luzinhas à noite é tudo o que eu precisava!",
+	],
+	&"tripod_vlog": [
+		"O enquadramento no tripé deu outra cara pro canal, ficou super profissional!",
+		"Adorei o take em 3ª pessoa gravando a rotina real no acampamento!",
+	],
+	&"timelapse_shot": [
+		"Esse time-lapse da luz mudando no vale foi arrepiante!!",
+		"Céu passando em time-lapse no acampamento merece replay mil vezes!",
+	],
 }
 
 const LOW_COMFORT_TEMPLATES: Array[String] = [

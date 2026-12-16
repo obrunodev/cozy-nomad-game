@@ -114,7 +114,7 @@ static func step_sitting_relax(player: PlayerController, delta: float) -> void:
 		)
 	var day_sec: float = maxf(GameSettings.day_duration_seconds, 60.0)
 	var d_hours: float = (delta / day_sec) * 24.0
-	player.needs.step(d_hours, &"resting", false, player.is_raining, player.near_campfire or spot.warmth_bonus)
+	player.needs.step(d_hours, &"resting", false, player.is_raining, player.near_campfire or spot.warmth_bonus, player.get_rain_protection())
 	player.needs.comfort = clampf(player.needs.comfort + spot.comfort_rate * d_hours, 0.0, NeedsSimulator.MAX_VALUE)
 
 
@@ -129,7 +129,7 @@ static func step_fishing(player: PlayerController, delta: float) -> void:
 		)
 	var day_sec: float = maxf(GameSettings.day_duration_seconds, 60.0)
 	var d_hours: float = (delta / day_sec) * 24.0
-	player.needs.step(d_hours, &"resting", false, player.is_raining, player.near_campfire)
+	player.needs.step(d_hours, &"resting", false, player.is_raining, player.near_campfire, player.get_rain_protection())
 
 
 static func apply_exit_state(player: PlayerController, prev: PlayerController.PlayerState) -> void:

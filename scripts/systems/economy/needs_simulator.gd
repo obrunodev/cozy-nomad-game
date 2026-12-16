@@ -19,7 +19,8 @@ func step(
 	activity: StringName = &"idle",
 	sheltered: bool = false,
 	raining: bool = false,
-	near_campfire: bool = false
+	near_campfire: bool = false,
+	rain_protection: float = 0.0
 ) -> void:
 	if delta_game_hours <= 0.0 or is_nan(delta_game_hours) or is_inf(delta_game_hours):
 		return
@@ -43,7 +44,8 @@ func step(
 			energy_rate = -2.5
 
 	if raining and not sheltered:
-		comfort_delta -= 11.0
+		var prot: float = clampf(rain_protection, 0.0, 0.8)
+		comfort_delta -= 11.0 * (1.0 - prot)
 	elif sheltered and raining:
 		comfort_delta += 5.5
 	elif sheltered:

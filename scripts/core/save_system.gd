@@ -217,9 +217,19 @@ func sanitize_state(raw: Dictionary[String, Variant]) -> Dictionary[String, Vari
 	if raw.has("forecast_seed"):
 		result["forecast_seed"] = maxi(1, _as_int(raw.get("forecast_seed", WeatherForecast.DEFAULT_SEED), WeatherForecast.DEFAULT_SEED))
 
-	for extra_key: String in ["bicycle", "inventory", "camp", "jobs", "journal", "social"]:
+	for extra_key: String in ["bicycle", "inventory", "jobs", "journal", "social"]:
 		if raw.has(extra_key) and raw[extra_key] is Dictionary:
 			result[extra_key] = (raw[extra_key] as Dictionary).duplicate(true)
+
+	if raw.has("camp") and raw["camp"] is Dictionary:
+		result["camp"] = _sanitize_camp_dict(raw["camp"] as Dictionary)
+
+	if raw.has("appearance") and raw["appearance"] is Dictionary:
+		result["appearance"] = _sanitize_appearance_dict(raw["appearance"] as Dictionary)
+
+	if raw.has("bike_upgrades") and raw["bike_upgrades"] is Dictionary:
+		var bu: Dictionary = raw["bike_upgrades"] as Dictionary
+		result["bike_upgrades"] = {"pannier": bool(bu.get("pannier", false))}
 
 	var raw_forage: Variant = raw.get("forage", null)
 	if raw_forage is Dictionary:
@@ -312,3 +322,52 @@ func _sanitize_string_array(value: Variant) -> Array[String]:
 				if not s.is_empty() and not out.has(s):
 					out.append(s)
 	return out
+
+
+func _sanitize_camp_dict(raw_camp: Dictionary) -> Dictionary[String, Variant]:
+	var out: Dictionary[String, Variant] = {}
+	for k: Variant in raw_camp.keys():
+		if k is String:
+			var val: Variant = raw_camp[k]
+			if val is Dictionary:
+				out[String(k)] = (val as Dictionary).duplicate(true)
+			elif val is Array:
+				out[String(k)] = (val as Array).duplicate(true)
+			else:
+				out[String(k)] = val
+	if out.has("extra_props") and out["extra_props"] is Array:
+		var props_out: Array[Dictionary] = []
+		for entry: Variant in (out["extra_props"] as Array):
+			if not (entry is Dictionary):
+				continue
+			var pd: Dictionary = entry as Dictionary
+			var pid: String = _as_string(pd.get("id", ""), "")
+			if pid.is_empty():
+				continue
+			var pos_xz: Array[float] = [0.0, 0.0]
+			var raw_pos: Variant = pd.get("pos", null)
+			if raw_pos is Array and (raw_pos as Array).size() >= 2:
+				var parr: Array = raw_pos as Array
+				pos_xz[0] = _as_float(parr[0], 0.0)
+				pos_xz[1] = _as_float(parr[1], 0.0)
+			props_out.append({
+				"id": pid,
+				"pos": pos_xz,
+				"yaw": _as_float(pd.get("yaw", 0.0), 0.0),
+			})
+		out["extra_props"] = props_out
+	return out
+
+
+func _sanitize_appearance_dict(raw_app: Dictionary) -> Dictionary[String, Variant]:
+	var raw_data: Variant = raw_app.get("data", null)
+	var app_data: AvatarAppearanceData = (
+		AvatarAppearanceData.from_dict(raw_data as Dictionary)
+		if raw_data is Dictionary
+		else AvatarAppearanceData.create_default()
+	)
+	var unlocked: Array[String] = _sanitize_string_array(raw_app.get("unlocked_cosmetics", []))
+	return {
+		"data": app_data.to_dict(),
+		"unlocked_cosmetics": unlocked,
+	}

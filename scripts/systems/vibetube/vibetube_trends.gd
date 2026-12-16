@@ -23,15 +23,15 @@ const TREND_POOL: Array[Dictionary] = [
 		"id": &"trend_night_mystery",
 		"title": "Mistérios da Noite",
 		"tag": &"rare_night_moment",
-		"match_tags": [&"rare_night_moment", &"night_vibe", &"fireflies", &"shooting_star"],
-		"description": "Audiência quer mistério noturno e sons raros da floresta!",
+		"match_tags": [&"rare_night_moment", &"night_vibe", &"fireflies", &"shooting_star", &"cozy_camp_lights"],
+		"description": "Audiência quer mistério noturno e luzinhas no acampamento!",
 	},
 	{
 		"id": &"trend_golden_hour",
 		"title": "Luz Dourada",
 		"tag": &"golden_hour",
-		"match_tags": [&"golden_hour"],
-		"description": "Pôr do sol e amanhecer dourado com +30% de chance viral hoje!",
+		"match_tags": [&"golden_hour", &"timelapse_shot"],
+		"description": "Pôr do sol, time-lapse e amanhecer dourado com +30% de chance viral hoje!",
 	},
 	{
 		"id": &"trend_creek_trip",
@@ -44,7 +44,7 @@ const TREND_POOL: Array[Dictionary] = [
 		"id": &"trend_overlook",
 		"title": "Horizontes do Vale",
 		"tag": &"vista",
-		"match_tags": [&"vista", &"overlook"],
+		"match_tags": [&"vista", &"overlook", &"timelapse_shot"],
 		"description": "Paisagens panorâmicas no Mirante da Serra em destaque hoje!",
 	},
 ]
@@ -234,7 +234,13 @@ static func suggest_video_title(
 				all_tags.append(t)
 
 	var lead: String = "Rolê Nômade"
-	if all_tags.has(&"shooting_star"):
+	if all_tags.has(&"timelapse_shot"):
+		lead = "Time-Lapse do Vale"
+	elif all_tags.has(&"tripod_vlog"):
+		lead = "Vlog no Cantinho"
+	elif all_tags.has(&"cozy_camp_lights"):
+		lead = "Cantinho Iluminado"
+	elif all_tags.has(&"shooting_star"):
 		lead = "Estrela Cadente"
 	elif all_tags.has(&"camp_pet"):
 		lead = "Pipoca no Vale"

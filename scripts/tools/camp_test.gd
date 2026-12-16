@@ -47,6 +47,7 @@ func run() -> void:
 	await _test_build_cook_shelter_sleep_and_pack()
 	await _test_cooking_ritual_and_buffs()
 	await _test_relax_spots_and_sitting_relax()
+	await _test_extra_props_and_tripod()
 
 	finish()
 
@@ -435,3 +436,120 @@ func _test_relax_spots_and_sitting_relax() -> void:
 		_player.global_position.y >= _world.height_at(_player.global_position.x, _player.global_position.z) - 0.1,
 		"Levantar no Mirante pousa em segurança sobre o deck de madeira"
 	)
+
+
+func _test_extra_props_and_tripod() -> void:
+	var lighting := WorldLighting.new()
+	lighting.paused = true
+	main.add_child(lighting)
+	lighting.setup(_world.world_environment, _world.sun_light)
+	lighting.set_time(1, 13.0)
+
+	var weather := WeatherSystem.new()
+	weather.auto_cycle = false
+	main.add_child(weather)
+	weather.setup(lighting, _player, _player)
+
+	var capture := ClipCapture.new()
+	main.add_child(capture)
+	capture.setup(_world, _player, _camp, lighting, weather, null, null)
+	_camp.bind_tripod_dependencies(capture, lighting, weather, _hud)
+
+	var lot1: Dictionary = _world.layout.camp_lots[0]
+	var lpos: Vector2 = lot1["pos"]
+	var lyaw: float = float(lot1["yaw"])
+	var b := Basis(Vector3.UP, lyaw)
+
+	for pid: StringName in CampPropCatalog.all_ids():
+		_player.inventory.add_item(pid, 1)
+	_player.inventory.add_item(&"tent_igloo", 1)
+	_player.inventory.add_item(&"camp_stove", 1)
+	_camp.place_at(&"tent", lpos + Vector2((b * Vector3(0.0, 0.0, 0.9)).x, (b * Vector3(0.0, 0.0, 0.9)).z), lyaw)
+	_camp.place_at(&"camp_stove", lpos + Vector2((b * Vector3(0.0, 0.0, -1.6)).x, (b * Vector3(0.0, 0.0, -1.6)).z), lyaw)
+
+	var p_chair: Vector3 = b * Vector3(-1.75, 0.0, -0.75)
+	var p_radio: Vector3 = b * Vector3(-1.55, 0.0, -1.75)
+	var p_lights: Vector3 = b * Vector3(2.2, 0.0, 0.4)
+	var p_plaque: Vector3 = b * Vector3(2.2, 0.0, -1.4)
+	var p_tripod: Vector3 = b * Vector3(-0.3, 0.0, -3.4)
+	check(_camp.place_at(&"folding_chair", Vector2(lpos.x + p_chair.x, lpos.y + p_chair.z), lyaw + 0.4), "Monta Cadeira Dobrável")
+	check(_camp.place_at(&"camp_radio", Vector2(lpos.x + p_radio.x, lpos.y + p_radio.z), lyaw), "Monta Rádio Portátil")
+	check(_camp.place_at(&"camp_lights", Vector2(lpos.x + p_lights.x, lpos.y + p_lights.z), lyaw + PI * 0.5), "Monta Varal de Luzinhas")
+	check(_camp.place_at(&"vibetube_plaque", Vector2(lpos.x + p_plaque.x, lpos.y + p_plaque.z), lyaw - 0.3), "Monta Placa 1K")
+	check(_camp.place_at(&"camera_tripod", Vector2(lpos.x + p_tripod.x, lpos.y + p_tripod.z), lyaw + PI), "Monta Tripé de Celular")
+	check(not _camp.start_placing(&"folding_chair"), "Bloqueia duplicar prop extra já montado")
+
+	# Varal: max 1 OmniLight3D, desliga de dia, liga automaticamente à noite
+	var lights := _camp.get_placed_extra_prop(&"camp_lights") as CampLights
+	check(lights != null and not lights.is_lit(), "Varal inicia apagado de dia (13:00)")
+	check(lights.string_light_omni != null and not lights.string_light_omni.shadow_enabled and lights.string_light_omni.distance_fade_enabled, "Varal usa 1 OmniLight3D sem sombra com distance_fade")
+	lighting.set_time(1, 22.75)
+	await wait_frames(2)
+	check(lights.is_lit(), "Varal acende automaticamente à noite (22:45)")
+
+	# Sentar na cadeira dobrável + ciclo no Rádio Portátil
+	var chair := _camp.get_placed_extra_prop(&"folding_chair") as CampFoldingChair
+	check(chair != null and _player.sit_in_relax_spot(chair), "Jogador senta na Cadeira Dobrável")
+	_player.stand_up_from_relax_spot()
+	var radio := _camp.get_placed_extra_prop(&"camp_radio") as CampRadio
+	check(radio != null and radio.audio_player.bus == &"Ambience", "Rádio opera no barramento Ambience")
+	radio.interact(_player)
+	check(radio.active_station == 0, "1º [E] no Rádio toca Violão Lo-Fi")
+	radio.interact(_player)
+	check(radio.active_station == 1, "2º [E] no Rádio troca para Acústico da Serra")
+	radio.interact(_player)
+	check(radio.active_station == -1, "3º [E] desliga Rádio")
+
+	# Tripé Vlog 3ª Pessoa (8 s): jogador anda livremente no quadro + clipe tripod_vlog + retorno seguro da câmera
+	var tripod := _camp.get_placed_extra_prop(&"camera_tripod") as CampTripod
+	var px0: Vector3 = Vector3(lpos.x, _world.height_at(lpos.x, lpos.y) + 0.08, lpos.y)
+	_player.teleport_to(px0, lyaw)
+	check(_camp.start_tripod_vlog(tripod), "Inicia Vlog 3ª Pessoa no Tripé")
+	check(tripod.tripod_camera.current and _player.tripod_move_active, "Tripé ativa câmera dedicada e movimento relativo livre")
+	_player.set_simulated_input(true, Vector2(0.8, 0.4), false, false)
+	await wait_physics_frames(15)
+	_player.set_simulated_input(false)
+	check(_player.global_position.distance_to(px0) > 0.2, "Jogador se move livremente diante do Tripé durante Vlog")
+	tripod.step_recording(8.2)
+	check(not tripod.is_recording() and _player.camera.current and not _player.tripod_move_active, "Vlog 8 s encerra e restaura câmera do jogador")
+	check(capture.simulator.clips.size() >= 1 and capture.simulator.clips[-1].tags.has(&"tripod_vlog"), "Vlog no Tripé gera tag tripod_vlog")
+
+	# Time-Lapse com virada de meia-noite (23:15 -> Dia 2 00:45) + retorno seguro por distância > 18 m e [Esc]
+	lighting.set_time(1, 23.25)
+	weather.set_forecast_seed(WeatherForecast.DEFAULT_SEED)
+	check(_camp.start_tripod_timelapse(tripod), "Inicia Time-Lapse no Tripé")
+	tripod.step_recording(4.2)
+	check(lighting.day_count == 2 and lighting.hour >= 0.65 and lighting.hour <= 0.85, "Time-Lapse avança 1,5 h com virada segura de dia (Dia %d, %.2fh)" % [lighting.day_count, lighting.hour])
+	check(not lighting.paused == false and capture.simulator.clips[-1].tags.has(&"timelapse_shot"), "Time-Lapse restaura paused e gera tag timelapse_shot")
+	lighting.paused = true
+
+	# Cancelamento por distância > 18 m e por cancelamento direto
+	_camp.start_tripod_vlog(tripod)
+	_player.teleport_to(tripod.global_position + Vector3(0.0, 0.2, -20.0), 0.0)
+	tripod.step_recording(0.1)
+	check(not tripod.is_recording() and _player.camera.current, "Afastar > 18 m do Tripé cancela gravação e devolve câmera")
+	_player.teleport_to(px0, lyaw)
+	_camp.start_tripod_vlog(tripod)
+	_camp.cancel_tripod_recording()
+	check(not tripod.is_recording() and _player.camera.current, "Esc / cancelamento encerra Tripé e restaura câmera")
+
+	# Foto noturna do cantinho decorado (#17)
+	lighting.set_time(2, 22.6)
+	var v_off: Vector3 = b * Vector3(-2.6, 0.0, -5.6)
+	var v_xz := Vector2(lpos.x + v_off.x, lpos.y + v_off.z)
+	var v_dir := (lpos - v_xz).normalized()
+	_player.teleport_to(Vector3(v_xz.x, _world.height_at(v_xz.x, v_xz.y) + 0.08, v_xz.y), atan2(-v_dir.x, -v_dir.y))
+	_player.set_view_mode(false)
+	await wait_physics_frames(4)
+	await take_shot("camp_10_decorated_night")
+
+	check(_camp.pack_extra_prop(&"folding_chair") and _player.inventory.has_item(&"folding_chair"), "Recolher Cadeira Dobrável devolve para mochila")
+	for c: ClipData in capture.simulator.clips:
+		if not c.thumbnail_path.is_empty() and FileAccess.file_exists(c.thumbnail_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(c.thumbnail_path))
+			ThumbnailCache.invalidate_texture(c.thumbnail_path)
+	_camp.clear_extra_props()
+	_camp.pack_tent()
+	_camp.pack_stove()
+	for n: Node in [capture, weather, lighting]:
+		n.queue_free()

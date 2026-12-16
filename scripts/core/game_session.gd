@@ -35,6 +35,7 @@ var fishing_hud: FishingHUD = null
 var camp_ui: CampUI = null
 var village_ui: VillageUI = null
 var vibetube_ui: VibeTubeUI = null
+var wardrobe_ui: WardrobeUI = null
 var pause_menu_ui: PauseMenuUI = null
 
 var _initialized: bool = false
@@ -90,6 +91,7 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	camp_manager.name = "CampManager"
 	add_child(camp_manager)
 	camp_manager.setup(world, player)
+	hud.bind_camp_manager(camp_manager)
 
 	camp_ui = CAMP_UI_SCENE.instantiate() as CampUI
 	add_child(camp_ui)
@@ -124,11 +126,17 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	village_manager.name = "VillageManager"
 	add_child(village_manager)
 	village_manager.setup(world, player, hud)
+	village_manager.bind_camp_and_bike(camp_manager, bike)
 	camp_ui.bind_village_manager(village_manager)
+
+	wardrobe_ui = WardrobeUI.new()
+	wardrobe_ui.name = "WardrobeUI"
+	add_child(wardrobe_ui)
+	wardrobe_ui.setup(player, village_manager, camp_manager, hud)
 
 	village_ui = VILLAGE_UI_SCENE.instantiate() as VillageUI
 	add_child(village_ui)
-	village_ui.setup(village_manager, player, hud, Callable(self, "_refuel_old_car"))
+	village_ui.setup(village_manager, player, hud, Callable(self, "_refuel_old_car"), wardrobe_ui)
 
 	forage_manager = ForageManager.new()
 	forage_manager.name = "ForageManager"
@@ -144,6 +152,7 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 	clip_capture.name = "ClipCapture"
 	add_child(clip_capture)
 	clip_capture.setup(world, player, camp_manager, lighting, weather, ambience, atmosphere_juice)
+	camp_manager.bind_tripod_dependencies(clip_capture, lighting, weather, hud)
 	camp_manager.sleep_completed.connect(_on_day_slept_vibetube)
 	camp_manager.sleep_completed.connect(_on_sleep_completed_progression)
 	camp_manager.recipe_cooked_detailed.connect(_on_recipe_cooked_journal)
@@ -247,175 +256,20 @@ func spawn_old_car(pos: Vector3 = Vector3.ZERO, yaw: float = -PI * 0.5) -> Vehic
 	return old_car
 
 
+func sync_announced_day(day: int) -> void:
+	_last_announced_day = day
+
+
 func save_session(path: String = SaveSystem.DEFAULT_SAVE_PATH) -> Error:
 	return SaveSystem.save_game(serialize_session(), path)
 
 
 func serialize_session() -> Dictionary[String, Variant]:
-	var owned_vehicles: Array[String] = ["bicycle"]
-	if village_manager.old_car_owned:
-		owned_vehicles.append("old_car")
-
-	var car_pos: Array[float] = [-10.0, ValleyLayout.VILLAGE_Y + 0.08, 66.0]
-	var car_yaw: float = -PI * 0.5
-	var car_fuel: float = 0.0
-	if old_car != null and is_instance_valid(old_car):
-		car_pos = [old_car.global_position.x, old_car.global_position.y, old_car.global_position.z]
-		car_yaw = old_car.global_rotation.y
-		car_fuel = old_car.fuel.fuel_liters
-
-	var camp_dict: Dictionary[String, Variant] = {}
-	if camp_manager.active_tent != null and is_instance_valid(camp_manager.active_tent):
-		var tp: Vector3 = camp_manager.active_tent.global_position
-		camp_dict["tent"] = {
-			"pos": [tp.x, tp.z],
-			"yaw": camp_manager.active_tent.global_rotation.y,
-			"tier": camp_manager.active_tent.tent_tier,
-		}
-	if camp_manager.active_stove != null and is_instance_valid(camp_manager.active_stove):
-		var sp: Vector3 = camp_manager.active_stove.global_position
-		camp_dict["stove"] = {"pos": [sp.x, sp.z], "yaw": camp_manager.active_stove.global_rotation.y}
-
-	var p_pos: Vector3 = player.global_position
-	var p_yaw: float = player.get_aim_yaw()
-	if (
-		player.current_state == PlayerController.PlayerState.SITTING_RELAX
-		and player.active_relax_spot != null
-		and is_instance_valid(player.active_relax_spot)
-	):
-		p_pos = player.active_relax_spot.get_safe_exit_position(player.get_world_3d())
-		p_yaw = player.active_relax_spot.get_seat_world_yaw()
-
-	var state: Dictionary[String, Variant] = {
-		"version": SaveSystem.SCHEMA_VERSION,
-		"day": lighting.day_count,
-		"hour": lighting.hour,
-		"weather": String(weather.get_weather_id()),
-		"forecast_seed": weather.forecast.base_seed if weather.forecast != null else WeatherForecast.DEFAULT_SEED,
-		"money": player.needs.money,
-		"needs": {
-			"hunger": player.needs.hunger,
-			"energy": player.needs.energy,
-			"comfort": player.needs.comfort,
-		},
-		"player": {
-			"position": [p_pos.x, p_pos.y, p_pos.z],
-			"yaw": p_yaw,
-			"state": "ON_FOOT",
-		},
-		"bicycle": {
-			"position": [bike.global_position.x, bike.global_position.y, bike.global_position.z],
-			"yaw": bike.global_rotation.y,
-		},
-		"vehicles": {
-			"owned": owned_vehicles,
-			"active": "old_car" if village_manager.old_car_owned else "bicycle",
-			"fuel": car_fuel,
-			"car_position": car_pos,
-			"car_yaw": car_yaw,
-		},
-		"inventory": player.inventory.to_dict(),
-		"camp": camp_dict,
-		"jobs": village_manager.job_board.to_dict(),
-		"forage": forage_manager.to_dict() if forage_manager != null else {},
-		"vibetube": clip_capture.simulator.to_dict(),
-		"journal": journal.to_dict(),
-		"social": visitor_manager.to_dict() if visitor_manager != null else {},
-	}
-	return state
+	return SessionPersistenceHelper.serialize(self)
 
 
 func apply_saved_state(state: Dictionary[String, Variant]) -> void:
-	if fishing_controller != null:
-		fishing_controller.cancel_fishing()
-	var fseed: int = maxi(1, int(state.get("forecast_seed", WeatherForecast.DEFAULT_SEED)))
-	weather.set_forecast_seed(fseed)
-	lighting.set_time(int(state.get("day", 1)), float(state.get("hour", 8.0)))
-	weather.set_weather_by_id(StringName(String(state.get("weather", "clear"))), true)
-	weather.mark_forecast_block_synced()
-	_last_announced_day = lighting.day_count
-
-	var raw_journal: Variant = state.get("journal", {})
-	if raw_journal is Dictionary:
-		journal.from_dict(raw_journal as Dictionary)
-	else:
-		journal.clear()
-
-	var raw_needs: Variant = state.get("needs", {})
-	if raw_needs is Dictionary:
-		player.needs.from_dict(raw_needs as Dictionary)
-	player.needs.money = maxi(0, int(state.get("money", player.needs.money)))
-
-	var raw_inv: Variant = state.get("inventory", {})
-	if raw_inv is Dictionary and not (raw_inv as Dictionary).is_empty():
-		player.inventory.from_dict(raw_inv as Dictionary)
-
-	var raw_player: Variant = state.get("player", {})
-	if raw_player is Dictionary:
-		var pd: Dictionary = raw_player as Dictionary
-		var p_arr: Array = pd.get("position", [player.global_position.x, player.global_position.y, player.global_position.z])
-		if p_arr.size() >= 3:
-			player.teleport_to(Vector3(float(p_arr[0]), float(p_arr[1]), float(p_arr[2])), float(pd.get("yaw", 0.0)))
-
-	var raw_bike: Variant = state.get("bicycle", {})
-	if raw_bike is Dictionary and bike != null:
-		var bd: Dictionary = raw_bike as Dictionary
-		var b_arr: Array = bd.get("position", [])
-		if b_arr.size() >= 3:
-			bike.global_position = Vector3(float(b_arr[0]), float(b_arr[1]), float(b_arr[2]))
-			bike.global_rotation = Vector3(0.0, float(bd.get("yaw", 0.0)), 0.0)
-			bike.reset_physics_interpolation()
-
-	var raw_veh: Variant = state.get("vehicles", {})
-	if raw_veh is Dictionary:
-		var vd: Dictionary = raw_veh as Dictionary
-		var owned_arr: Array = vd.get("owned", [])
-		var has_car: bool = owned_arr.has("old_car")
-		village_manager.set_old_car_owned_from_save(has_car)
-		if has_car:
-			var cp_arr: Array = vd.get("car_position", [-10.0, ValleyLayout.VILLAGE_Y + 0.08, 66.0])
-			var cpos := Vector3(float(cp_arr[0]), float(cp_arr[1]), float(cp_arr[2])) if cp_arr.size() >= 3 else Vector3(-10.0, ValleyLayout.VILLAGE_Y + 0.08, 66.0)
-			var car: VehicleController = spawn_old_car(cpos, float(vd.get("car_yaw", -PI * 0.5)))
-			car.fuel.fuel_liters = clampf(float(vd.get("fuel", car.fuel.capacity_liters)), 0.0, car.fuel.capacity_liters)
-
-	var raw_jobs: Variant = state.get("jobs", {})
-	if raw_jobs is Dictionary:
-		village_manager.job_board.from_dict(raw_jobs as Dictionary)
-	if job_props != null:
-		job_props.sync_to_job_state()
-
-	if forage_manager != null:
-		var raw_forage: Variant = state.get("forage", {})
-		var is_rain: bool = weather != null and weather.current_weather == WeatherSystem.WeatherKind.RAIN
-		forage_manager.from_dict(raw_forage as Dictionary if raw_forage is Dictionary else {}, lighting.day_count, is_rain)
-
-	var raw_vt: Variant = state.get("vibetube", {})
-	if raw_vt is Dictionary:
-		clip_capture.simulator.from_dict(raw_vt as Dictionary)
-		clip_capture.sync_sequence_from_simulator()
-		if hud != null:
-			hud.set_morning_badge(clip_capture.simulator.has_unseen_morning_summary())
-
-	var raw_camp: Variant = state.get("camp", {})
-	if raw_camp is Dictionary:
-		var cd: Dictionary = raw_camp as Dictionary
-		if cd.has("tent") and cd["tent"] is Dictionary:
-			var td: Dictionary = cd["tent"] as Dictionary
-			var tpos: Array = td.get("pos", [])
-			var t_tier: int = int(td.get("tier", 0))
-			if tpos.size() >= 2 and camp_manager.active_tent == null:
-				player.inventory.add_item(&"tent_igloo" if t_tier >= 1 else &"tent", 1)
-				camp_manager.place_at(&"tent", Vector2(float(tpos[0]), float(tpos[1])), float(td.get("yaw", 0.0)))
-		if cd.has("stove") and cd["stove"] is Dictionary:
-			var sd: Dictionary = cd["stove"] as Dictionary
-			var spos: Array = sd.get("pos", [])
-			if spos.size() >= 2 and camp_manager.active_stove == null:
-				player.inventory.add_item(&"camp_stove", 1)
-				camp_manager.place_at(&"camp_stove", Vector2(float(spos[0]), float(spos[1])), float(sd.get("yaw", 0.0)))
-
-	if visitor_manager != null:
-		var raw_social: Variant = state.get("social", {})
-		visitor_manager.from_dict(raw_social as Dictionary if raw_social is Dictionary else {})
+	SessionPersistenceHelper.apply(self, state)
 
 
 func _on_player_relax_hour(_spot: RelaxSpot) -> void:
@@ -453,7 +307,9 @@ func _on_day_slept_vibetube(new_day: int, _wake_hour: float) -> void:
 func _on_video_published_rewards(_video_id: StringName) -> void:
 	if clip_capture == null or player == null or village_manager == null:
 		return
-	clip_capture.simulator.deliver_pending_rewards(player.inventory, village_manager.shop)
+	clip_capture.simulator.deliver_pending_rewards(
+		player.inventory, village_manager.shop, Callable(player, "unlock_cosmetic")
+	)
 
 
 func _on_vibetube_milestone_completed(_milestone_id: StringName, reward_money: int, _reward_item_id: StringName) -> void:

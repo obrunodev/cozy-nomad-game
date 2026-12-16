@@ -34,6 +34,7 @@ var _has_signal: bool = false
 var _fuel_percent: float = -1.0
 var _active_job_text: String = ""
 var _active_buffs_text: String = ""
+var _camp: CampManager = null
 
 
 func _ready() -> void:
@@ -53,6 +54,10 @@ func setup(player: PlayerController, forecast: WeatherForecast = null) -> void:
 	_player = player
 	_forecast = forecast
 	_refresh_immediately()
+
+
+func bind_camp_manager(camp: CampManager) -> void:
+	_camp = camp
 
 
 func set_forecast(forecast: WeatherForecast) -> void:
@@ -166,7 +171,11 @@ func _refresh_immediately() -> void:
 				_plan_label.modulate = Color(0.82, 0.86, 0.90)
 
 	var prompt_text: String = ""
-	if _player.current_state == PlayerController.PlayerState.RIDING_BIKE:
+	if _camp != null and _camp.is_tripod_recording():
+		var t: CampTripod = _camp.active_tripod
+		var m_txt: String = "⏱ TIME-LAPSE" if t.recording_mode == CampTripod.MODE_TIMELAPSE else "● VLOG NO TRIPÉ"
+		prompt_text = "%s · %.1fs restantes · [Esc] Encerrar" % [m_txt, t.get_remaining_seconds()]
+	elif _player.current_state == PlayerController.PlayerState.RIDING_BIKE:
 		prompt_text = "[E] Desmontar · [Espaço] Saltinho · [H] Campainha · [L] Farol"
 	elif _player.current_state == PlayerController.PlayerState.DRIVING_VEHICLE:
 		prompt_text = "[E] Sair do veículo"

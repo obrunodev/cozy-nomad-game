@@ -9,6 +9,7 @@ func run() -> void:
 	_test_journal_and_forecast_persistence_and_legacy_compat()
 	_test_vibetube_2_persistence_and_legacy_compat()
 	_test_forage_jobs_and_buffs_persistence()
+	_test_customization_props_and_bike_pannier_persistence()
 	_test_isolated_game_settings()
 	finish()
 
@@ -287,6 +288,53 @@ func _test_forage_jobs_and_buffs_persistence() -> void:
 		and legacy_job_board.active_job.job_id == &"job_bridge_lanterns"
 		and legacy_job_board.active_progress == 0,
 		"Save legado com job_bridge_delivery migra para job_bridge_lanterns com progress=0"
+	)
+
+
+func _test_customization_props_and_bike_pannier_persistence() -> void:
+	var save_path: String = temp_user_path("test_save_issue17", "json")
+	var app := AvatarAppearanceData.create_default()
+	AvatarCosmeticsHelper.equip_cosmetic(app, &"raincoat_yellow")
+	AvatarCosmeticsHelper.equip_cosmetic(app, &"explorer_hat")
+	AvatarCosmeticsHelper.equip_cosmetic(app, &"mustard_retro")
+	app.hair_color = AvatarCosmeticsHelper.HAIR_PRESETS[2]["color"] as Color
+
+	var state: Dictionary[String, Variant] = SaveSystem.create_default_state()
+	state["appearance"] = {
+		"data": app.to_dict(),
+		"unlocked_cosmetics": ["none", "nomad_starter", "starter_pack", "raincoat_yellow", "explorer_hat", "mustard_retro"],
+	}
+	state["bike_upgrades"] = {"pannier": true}
+	state["camp"] = {
+		"extra_props": [
+			{"id": "folding_chair", "pos": [4.5, -8.2], "yaw": 0.4},
+			{"id": "camp_lights", "pos": [6.1, -6.4], "yaw": 1.57},
+			{"id": "camera_tripod", "pos": [3.2, -10.5], "yaw": 3.14},
+			{"id": "", "pos": [0.0, 0.0], "yaw": 0.0},
+		]
+	}
+	check(SaveSystem.save_game(state, save_path) == OK, "Save com aparência, extra_props e alforje retorna OK")
+
+	var loaded: Dictionary[String, Variant] = SaveSystem.load_game(save_path)
+	check(loaded.has("appearance") and loaded["appearance"] is Dictionary, "SaveSystem preserva chave appearance")
+	var loaded_app := AvatarAppearanceData.from_dict((loaded["appearance"] as Dictionary).get("data", {}) as Dictionary)
+	check(
+		loaded_app.outfit_id == &"raincoat_yellow"
+		and loaded_app.hat_id == &"explorer_hat"
+		and loaded_app.backpack_id == &"mustard_retro",
+		"Aparência (capa amarela + chapéu explorador + mochila mostarda) sobrevive ao SaveSystem"
+	)
+	check(((loaded["appearance"] as Dictionary).get("unlocked_cosmetics", []) as Array).has("mustard_retro"), "Lista unlocked_cosmetics persiste")
+	check(loaded.has("bike_upgrades") and bool((loaded["bike_upgrades"] as Dictionary).get("pannier", false)), "bike_upgrades.pannier = true persiste")
+	var loaded_props: Array = (loaded.get("camp", {}) as Dictionary).get("extra_props", []) as Array
+	check(loaded_props.size() == 3, "extra_props sanitizado mantém 3 itens válidos e descarta id vazio")
+
+	# Retrocompatibilidade estrita: save antigo sem campos da Issue #17 não recebe chaves novas injetadas
+	var legacy: Dictionary[String, Variant] = {"version": 1, "day": 2, "hour": 10.0, "money": 90}
+	var legacy_sanitized: Dictionary[String, Variant] = SaveSystem.sanitize_state(legacy)
+	check(
+		not legacy_sanitized.has("appearance") and not legacy_sanitized.has("bike_upgrades"),
+		"Retrocompatibilidade: save legado não ganha chaves opcionais da Issue #17 na sanitização"
 	)
 
 

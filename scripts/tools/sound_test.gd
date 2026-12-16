@@ -9,6 +9,7 @@ func run() -> void:
 	_test_surface_and_bike_audio_bank()
 	await _test_synchronized_layers_and_audio_server()
 	await _test_cozy_music_stinger_and_peaks()
+	await _test_camp_radio_ambience_and_muffling()
 	finish()
 
 
@@ -264,3 +265,47 @@ func _wav_peak_db(wav: AudioStreamWAV) -> float:
 			val -= 65536
 		max_abs = maxf(max_abs, absf(float(val) / 32768.0))
 	return linear_to_db(max_abs)
+
+
+func _test_camp_radio_ambience_and_muffling() -> void:
+	for s_idx: int in [0, 1]:
+		var rs: AudioStream = RadioAudioBank.get_station_stream(s_idx)
+		check(rs is AudioStreamWAV, "Estação %d do Rádio Portátil sintetizada em AudioStreamWAV" % s_idx)
+		if rs is AudioStreamWAV:
+			var rw: AudioStreamWAV = rs as AudioStreamWAV
+			check(rw.get_length() >= 7.0, "Estação %d tem loop >= 7 s (%.1f s)" % [s_idx, rw.get_length()])
+			check(rw.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Estação %d em LOOP_FORWARD contínuo" % s_idx)
+			var r_peak: float = _wav_peak_db(rw)
+			check(r_peak <= -6.0, "Estação %d respeita pico <= -6 dB sem clipping (%.2f dB)" % [s_idx, r_peak])
+
+	var radio_scene: PackedScene = load("res://scenes/camp/camp_radio.tscn") as PackedScene
+	var radio: CampRadio = radio_scene.instantiate() as CampRadio
+	var listener := AudioListener3D.new()
+	main.add_child(listener)
+	listener.make_current()
+	main.add_child(radio)
+	radio.global_position = listener.global_position + Vector3(0.0, 0.0, -3.0)
+	check(radio.audio_player != null and radio.audio_player.bus == &"Ambience", "CampRadio toca no barramento Ambience")
+	check_near(radio.audio_player.max_distance, 22.0, 0.1, "CampRadio configura max_distance = 22 m")
+	check_near(radio.audio_player.volume_db, -14.0, 0.1, "CampRadio configura volume = -14 dB")
+
+	radio.cycle_station()
+	check(radio.active_station == 0 and radio.is_playing_radio(), "Rádio liga na estação 0 (Violão Lo-Fi)")
+	GameSettings.set_ambience_sheltered(true)
+	check(GameSettings.is_ambience_sheltered(), "Dentro da barraca LowPassFilter fica ativo no barramento Ambience herdado pelo Rádio")
+	if not is_headless:
+		await wait_seconds(0.25)
+		var amb_idx: int = AudioServer.get_bus_index(&"Ambience")
+		var amb_peak: float = maxf(
+			AudioServer.get_bus_peak_volume_left_db(amb_idx, 0),
+			AudioServer.get_bus_peak_volume_right_db(amb_idx, 0)
+		)
+		check(amb_peak <= -2.0, "Rádio no barramento Ambience livre de clipping (pico=%.2f dB)" % amb_peak)
+	GameSettings.set_ambience_sheltered(false)
+	radio.cycle_station()
+	check(radio.active_station == 1, "Rádio alterna para estação 1 (Acústico da Serra)")
+	radio.cycle_station()
+	check(radio.active_station == -1 and not radio.is_playing_radio(), "3º ciclo desliga Rádio Portátil")
+	radio.queue_free()
+	listener.queue_free()
+	await get_tree().process_frame

@@ -109,9 +109,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		var placing: bool = _camp != null and not _camp.placing_kind.is_empty()
+		var tripod_rec: bool = _camp != null and _camp.is_tripod_recording()
 		var vf_open: bool = _vibetube_ui != null and _vibetube_ui.is_viewfinder_open()
 		var fishing: bool = _player.current_state == PlayerController.PlayerState.FISHING
-		if not placing and not vf_open and not fishing and not _player.has_open_ui_menu():
+		if not placing and not tripod_rec and not vf_open and not fishing and not _player.has_open_ui_menu():
 			open_pause_menu(&"pause")
 			get_viewport().set_input_as_handled()
 
