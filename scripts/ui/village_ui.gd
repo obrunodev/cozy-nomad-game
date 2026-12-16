@@ -6,6 +6,7 @@ var _village: VillageManager = null
 var _player: PlayerController = null
 var _hud: GameHUD = null
 var _refuel_callback: Callable = Callable()
+var _wardrobe: WardrobeUI = null
 
 var _panel: PanelContainer = null
 var _title_label: Label = null
@@ -22,12 +23,14 @@ func setup(
 	village_mgr: VillageManager,
 	player: PlayerController,
 	hud: GameHUD,
-	refuel_cb: Callable = Callable()
+	refuel_cb: Callable = Callable(),
+	wardrobe_ui: WardrobeUI = null
 ) -> void:
 	_village = village_mgr
 	_player = player
 	_hud = hud
 	_refuel_callback = refuel_cb
+	_wardrobe = wardrobe_ui
 	_village.open_station_ui.connect(_on_open_station_ui)
 	_village.status_message.connect(_on_status_message)
 
@@ -104,13 +107,23 @@ func open_market(tab: StringName = &"") -> void:
 		for item: ItemData in _village.shop.catalog:
 			var have: int = _player.inventory.get_count(item.item_id)
 			var eff_price: int = _village.get_item_effective_price(item)
-			var is_unique_equip: bool = item.item_id == &"tent_igloo" or item.item_id == &"fishing_rod"
+			var iid: StringName = item.item_id
+			var is_extra_prop: bool = CampPropCatalog.is_extra_prop(iid)
+			var is_unique_equip: bool = iid == &"tent_igloo" or iid == &"fishing_rod" or iid == &"bike_pannier" or is_extra_prop
+			var already_owned: bool = false
+			if iid == &"bike_pannier":
+				already_owned = _village.bike_pannier_owned
+			elif is_extra_prop:
+				already_owned = _village.is_prop_owned(iid)
+			elif is_unique_equip:
+				already_owned = have > 0
+			var needs_pack_slot: bool = iid != &"bike_pannier"
 			var can: bool = (
 				_player.needs.money >= eff_price
-				and (have == 0 if is_unique_equip else _player.inventory.free_units() >= 1)
+				and not already_owned
+				and (_player.inventory.free_units() >= 1 if needs_pack_slot else true)
 			)
-			var iid: StringName = item.item_id
-			var suffix: String = " (Já adquirida)" if (is_unique_equip and have > 0) else " (na mochila: %d)" % have
+			var suffix: String = " (Já adquirido)" if already_owned else (" (Upgrade 24 slots)" if iid == &"bike_pannier" else " (na mochila: %d)" % have)
 			var price_txt: String = (
 				"$ %d (era $ %d)" % [eff_price, item.price]
 				if eff_price < item.price
@@ -120,6 +133,11 @@ func open_market(tab: StringName = &"") -> void:
 				_village.buy_shop_item(iid)
 				open_market(&"buy")
 			, can)
+	if _wardrobe != null:
+		_add_button("🪞 Espelho & Roupas (Guarda-Roupa)", func() -> void:
+			close_menu()
+			_wardrobe.open_wardrobe(&"gear")
+		, true)
 	_add_button("Fechar", close_menu, true)
 
 
@@ -305,7 +323,7 @@ func _build_ui() -> void:
 	_panel.offset_right = 0.0
 	_panel.offset_top = 0.0
 	_panel.offset_bottom = 0.0
-	_panel.custom_minimum_size = Vector2(490.0, 0.0)
+	_panel.custom_minimum_size = Vector2(584.0, 0.0)
 	_panel.visible = false
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color(0.11, 0.10, 0.09, 0.90)
@@ -334,6 +352,13 @@ func _build_ui() -> void:
 	_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_subtitle_label)
 
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(548.0, 380.0)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(scroll)
+
 	_list_box = VBoxContainer.new()
+	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list_box.add_theme_constant_override("separation", 6)
-	vbox.add_child(_list_box)
+	scroll.add_child(_list_box)

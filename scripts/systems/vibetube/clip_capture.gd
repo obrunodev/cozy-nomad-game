@@ -99,7 +99,7 @@ func is_fishing_catch_window_active() -> bool:
 
 
 ## Avalia em tempo real o que está sendo enquadrado no viewfinder (ângulo, oclusão WORLD_SOLID, tags e pontos).
-func inspect_current_frame() -> Dictionary:
+func inspect_current_frame(camera_override: Camera3D = null) -> Dictionary:
 	var tags: Array[StringName] = []
 	var labels: Array[String] = []
 	var points: float = 10.0
@@ -122,10 +122,10 @@ func inspect_current_frame() -> Dictionary:
 			"framing_blocked": false,
 		}
 
-	var pos: Vector3 = _player.global_position
-	var cam_info: Dictionary = _resolve_camera_ray_basis()
+	var cam_info: Dictionary = _resolve_camera_ray_basis(camera_override)
 	var cam_origin: Vector3 = cam_info["origin"] as Vector3
 	var cam_forward: Vector3 = cam_info["forward"] as Vector3
+	var pos: Vector3 = cam_origin if camera_override != null else _player.global_position
 	var exclude_rids: Array[RID] = _collect_player_exclude_rids()
 	var space: PhysicsDirectSpaceState3D = _player.get_world_3d().direct_space_state if _player.get_world_3d() != null else null
 
@@ -244,6 +244,25 @@ func inspect_current_frame() -> Dictionary:
 				best_dot = maxf(best_dot, pet_dot)
 				if pet_dot >= FRAMING_PERFECT_DOT:
 					framing_perfect = true
+
+	# 2d) Props personalizáveis (Varal de Luzinhas & Placa 1K)
+	if _camp != null and is_instance_valid(_camp):
+		var lights: Node3D = _camp.get_placed_extra_prop(&"camp_lights")
+		if lights is CampLights and (lights as CampLights).is_lit() and pos.distance_to(lights.global_position) <= 18.0:
+			var eval_l: Dictionary = _evaluate_targets(cam_origin, cam_forward, [lights.global_position + Vector3(0.0, 1.75, 0.0)], space, exclude_rids, 1.4)
+			if bool(eval_l["visible"]) and float(eval_l["dot"]) >= FRAMING_MIN_DOT:
+				tags.append(&"cozy_camp_lights")
+				labels.append("Varal de Luzinhas")
+				points += 16.0
+				best_dot = maxf(best_dot, float(eval_l["dot"]))
+		var plaque: Node3D = _camp.get_placed_extra_prop(&"vibetube_plaque")
+		if plaque != null and pos.distance_to(plaque.global_position) <= 12.0:
+			var eval_pl: Dictionary = _evaluate_targets(cam_origin, cam_forward, [plaque.global_position + Vector3(0.0, 0.68, 0.0)], space, exclude_rids, 0.8)
+			if bool(eval_pl["visible"]) and float(eval_pl["dot"]) >= FRAMING_MIN_DOT:
+				tags.append(&"vibetube_plaque")
+				labels.append("Placa 1K VibeTube")
+				points += 12.0
+				best_dot = maxf(best_dot, float(eval_pl["dot"]))
 
 	if is_perfect_cook_window_active():
 		var near_cook: bool = (
@@ -383,9 +402,39 @@ func capture_thumbnail(clip_id: StringName) -> String:
 
 
 ## Captura um clipe real com as tags, bônus de enquadramento e miniatura do quadro atual.
-func capture_clip() -> ClipData:
+func capture_clip(camera_override: Camera3D = null) -> ClipData:
 	sync_sequence_from_simulator()
-	var info: Dictionary = inspect_current_frame()
+	return _commit_captured_info(inspect_current_frame(camera_override))
+
+
+## Captura um clipe gravado pelo Tripé de Celular (Vlog 3ª Pessoa ou Time-Lapse).
+func capture_tripod_clip(mode: StringName, tripod_cam: Camera3D) -> ClipData:
+	sync_sequence_from_simulator()
+	var info: Dictionary = inspect_current_frame(tripod_cam)
+	var tags: Array = info["tags"] as Array
+	var labels: Array = info["labels"] as Array
+	var points: float = float(info["points"])
+	if mode == CampTripod.MODE_VLOG:
+		if not tags.has(&"tripod_vlog"):
+			tags.append(&"tripod_vlog")
+		labels.insert(0, "Vlog no Tripé")
+		points += 28.0
+		if _player != null and is_instance_valid(_player) and tripod_cam != null and is_instance_valid(tripod_cam):
+			var fwd: Vector3 = (tripod_cam.global_transform.basis.z * -1.0).normalized()
+			var p_dir: Vector3 = (_player.global_position + Vector3(0.0, 1.0, 0.0) - tripod_cam.global_position).normalized()
+			if fwd.dot(p_dir) >= 0.45:
+				info["framing_bonus"] = maxf(float(info.get("framing_bonus", 1.0)), 1.15)
+	elif mode == CampTripod.MODE_TIMELAPSE:
+		if not tags.has(&"timelapse_shot"):
+			tags.append(&"timelapse_shot")
+		labels.insert(0, "Time-Lapse do Vale")
+		points += 30.0
+		info["framing_bonus"] = maxf(float(info.get("framing_bonus", 1.0)), 1.15)
+	info["points"] = points
+	return _commit_captured_info(info)
+
+
+func _commit_captured_info(info: Dictionary) -> ClipData:
 	var clip := ClipData.new()
 	clip.clip_id = StringName("clip_%d" % _clip_seq)
 	_clip_seq += 1
@@ -413,10 +462,10 @@ func capture_clip() -> ClipData:
 	return clip
 
 
-func _resolve_camera_ray_basis() -> Dictionary:
+func _resolve_camera_ray_basis(camera_override: Camera3D = null) -> Dictionary:
 	if _player == null:
 		return {"origin": Vector3.ZERO, "forward": Vector3.FORWARD}
-	var cam: Camera3D = _player.camera
+	var cam: Camera3D = camera_override if (camera_override != null and is_instance_valid(camera_override)) else _player.camera
 	if cam != null and is_instance_valid(cam) and cam.is_inside_tree():
 		return {
 			"origin": cam.global_position,

@@ -28,6 +28,7 @@ func setup(camp_manager: CampManager, player: PlayerController, hud: GameHUD) ->
 	_hud = hud
 	_camp.tent_menu_requested.connect(_on_tent_menu_requested)
 	_camp.stove_menu_requested.connect(_on_stove_menu_requested)
+	_camp.tripod_menu_requested.connect(_on_tripod_menu_requested)
 	_camp.camp_status_message.connect(_on_status_message)
 
 
@@ -60,6 +61,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _camp == null or _player == null:
 		return
 	if _ritual_ui != null and _ritual_ui.is_active():
+		return
+	if _camp.is_tripod_recording() and event.is_action_pressed(&"cancel"):
+		_camp.cancel_tripod_recording()
+		get_viewport().set_input_as_handled()
 		return
 	if not _camp.placing_kind.is_empty() and not _player.has_open_ui_menu():
 		if event is InputEventMouseButton:
@@ -128,6 +133,20 @@ func open_camp_kit_menu() -> void:
 			_camp.pack_stove()
 			close_menu()
 		, true)
+
+	for pid: StringName in CampPropCatalog.all_ids():
+		var prop_id: StringName = pid
+		var dname: String = CampPropCatalog.get_display_name(prop_id)
+		if _camp.has_placed_extra_prop(prop_id):
+			_add_button("Recolher %s" % dname, func() -> void:
+				_camp.pack_extra_prop(prop_id)
+				close_menu()
+			, true)
+		elif _player.inventory.has_item(prop_id):
+			_add_button("Montar %s" % dname, func() -> void:
+				close_menu()
+				_camp.start_placing(prop_id)
+			, true)
 
 	for snack: ItemData in _shop_ref.get_edible_snacks():
 		var cnt: int = _player.inventory.get_count(snack.item_id)
@@ -222,6 +241,28 @@ func open_shelter_menu() -> void:
 	_set_cursor_for_menu(true)
 
 
+func open_tripod_menu(tripod: CampTripod) -> void:
+	if tripod == null or not is_instance_valid(tripod):
+		return
+	_mode = &"tripod"
+	_show_panel("Tripé de Celular", "Aponte a cena e escolha o modo de gravação ([Esc] cancela)")
+	_clear_buttons()
+	_add_button("● Gravar Vlog 3ª Pessoa (8 s · +28 pts)", func() -> void:
+		close_menu()
+		_camp.start_tripod_vlog(tripod)
+	, not _camp.is_tripod_recording())
+	_add_button("⏱ Gravar Time-Lapse (+1,5 h · +30 pts)", func() -> void:
+		close_menu()
+		_camp.start_tripod_timelapse(tripod)
+	, not _camp.is_tripod_recording())
+	_add_button("Recolher Tripé", func() -> void:
+		_camp.pack_extra_prop(&"camera_tripod")
+		close_menu()
+	, true)
+	_add_button("Fechar", close_menu, true)
+	_set_cursor_for_menu(true)
+
+
 func close_menu() -> void:
 	_mode = &"none"
 	if _ritual_ui != null and _ritual_ui.is_active():
@@ -281,6 +322,10 @@ func _on_stove_menu_requested(_stove: CampStove) -> void:
 	open_cooking_menu()
 
 
+func _on_tripod_menu_requested(tripod: CampTripod) -> void:
+	open_tripod_menu(tripod)
+
+
 func _on_status_message(text: String) -> void:
 	if _hud != null:
 		_hud.show_toast(text, 3.0)
@@ -330,7 +375,7 @@ func _build_ui() -> void:
 	_panel.offset_right = 0.0
 	_panel.offset_top = 0.0
 	_panel.offset_bottom = 0.0
-	_panel.custom_minimum_size = Vector2(420.0, 0.0)
+	_panel.custom_minimum_size = Vector2(456.0, 0.0)
 	_panel.visible = false
 	_panel.add_theme_stylebox_override("panel", _panel_style())
 	root.add_child(_panel)
@@ -350,9 +395,16 @@ func _build_ui() -> void:
 	_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_subtitle_label)
 
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(420.0, 290.0)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(scroll)
+
 	_buttons_box = VBoxContainer.new()
+	_buttons_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_buttons_box.add_theme_constant_override("separation", 6)
-	vbox.add_child(_buttons_box)
+	scroll.add_child(_buttons_box)
 
 	_placement_banner = PanelContainer.new()
 	_placement_banner.anchor_left = 0.5

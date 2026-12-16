@@ -86,6 +86,7 @@ func apply_appearance(p_appearance: AvatarAppearanceData) -> void:
 	_right_thigh_mi.mesh = thigh
 	_left_shin_mi.mesh = shin
 	_right_shin_mi.mesh = shin
+	AvatarCosmeticsHelper.apply_cosmetics(self, appearance)
 
 
 func reset_neutral_pose() -> void:

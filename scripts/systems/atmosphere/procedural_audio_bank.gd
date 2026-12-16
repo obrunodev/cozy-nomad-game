@@ -270,6 +270,10 @@ static func get_fishing_reel_randomizer() -> AudioStreamRandomizer:
 	return FishingAudioBank.get_reel_click_randomizer()
 
 
+static func get_radio_station_stream(station_idx: int) -> AudioStreamWAV:
+	return RadioAudioBank.get_station_stream(station_idx)
+
+
 static func get_wind_loop() -> AudioStreamWAV:
 	return _build_filtered_noise_loop(3.0, 0.06, 0.35, 1001, true)
 

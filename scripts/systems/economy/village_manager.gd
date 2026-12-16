@@ -8,15 +8,19 @@ signal refuel_requested()
 signal job_state_changed()
 
 const OLD_CAR_PRICE: int = 450
+const BIKE_PANNIER_PRICE: int = 120
 const FUEL_PRICE_PER_LITER: float = 2.0
 
 var shop: ShopSystem = ShopSystem.new()
 var job_board: JobBoard = JobBoard.new()
 var old_car_owned: bool = false
+var bike_pannier_owned: bool = false
 
 var _world: ValleyWorld = null
 var _player: PlayerController = null
 var _hud: GameHUD = null
+var _camp: CampManager = null
+var _bike: BicycleController = null
 var _lighting: WorldLighting = null
 var _journal: NomadJournal = null
 var _vibetube: VibeTubeSimulator = null
@@ -62,6 +66,31 @@ func set_progression_sources(
 		_current_day = _lighting.day_count
 
 
+func bind_camp_and_bike(camp: CampManager, bike: BicycleController) -> void:
+	_camp = camp
+	_bike = bike
+
+
+func is_prop_owned(item_id: StringName) -> bool:
+	var norm: StringName = CampPropCatalog.normalize_id(item_id)
+	if not CampPropCatalog.is_extra_prop(norm):
+		return false
+	if _player != null and _player.inventory.has_item(norm):
+		return true
+	return _camp != null and is_instance_valid(_camp) and _camp.has_placed_extra_prop(norm)
+
+
+func get_item_price_multiplier(item_id: StringName) -> float:
+	var mult: float = get_shop_price_multiplier()
+	if (
+		CampPropCatalog.normalize_id(item_id) == &"camp_lights"
+		and _vibetube != null
+		and _vibetube.milestones.get_state(&"ms_500") == VibeTubeMilestones.STATE_COMPLETED
+	):
+		mult *= 0.70
+	return mult
+
+
 func get_current_day() -> int:
 	return _lighting.day_count if _lighting != null else _current_day
 
@@ -71,7 +100,9 @@ func get_shop_price_multiplier() -> float:
 
 
 func get_item_effective_price(item: ItemData) -> int:
-	return shop.get_effective_price(item, get_shop_price_multiplier())
+	if item == null:
+		return 0
+	return shop.get_effective_price(item, get_item_price_multiplier(item.item_id))
 
 
 func get_exit_gate_status() -> Dictionary:
@@ -93,11 +124,24 @@ func buy_shop_item(item_id: StringName) -> bool:
 	var item: ItemData = shop.get_item(item_id)
 	if item == null:
 		return false
-	var mult: float = get_shop_price_multiplier()
+	if item.item_id == &"bike_pannier" and bike_pannier_owned:
+		status_message.emit("Alforje da bicicleta já adquirido!")
+		return false
+	if is_prop_owned(item.item_id):
+		status_message.emit("%s já está com você ou no acampamento!" % item.display_name)
+		return false
+	var mult: float = get_item_price_multiplier(item.item_id)
 	var cost: int = shop.get_effective_price(item, mult)
-	var ok: bool = shop.buy_item(item_id, _player.inventory, _player.needs, mult)
+	var ok: bool = shop.buy_item(item.item_id, _player.inventory, _player.needs, mult)
 	if ok:
-		status_message.emit("Comprou %s (-$ %d)" % [item.display_name, cost])
+		if item.item_id == &"bike_pannier":
+			bike_pannier_owned = true
+			if _bike != null and is_instance_valid(_bike):
+				_bike.set_pannier_equipped(true)
+			Events.bike_upgrade_purchased.emit(&"bike_pannier")
+			status_message.emit("Alforje da Bike instalado! Mochila 24 slots (-$ %d)" % cost)
+		else:
+			status_message.emit("Comprou %s (-$ %d)" % [item.display_name, cost])
 	else:
 		status_message.emit("Sem dinheiro suficiente ou mochila cheia.")
 	return ok
@@ -177,9 +221,17 @@ func try_buy_old_car() -> bool:
 func set_old_car_owned_from_save(owned: bool) -> void:
 	old_car_owned = owned
 	if _player != null and owned:
-		_player.inventory.set_capacity(24)
+		_player.inventory.set_capacity(maxi(24, _player.inventory.max_units))
 	if _world != null and _world.village != null:
 		_world.village.set_display_car_sold(owned)
+
+
+func set_bike_pannier_owned_from_save(owned: bool) -> void:
+	bike_pannier_owned = owned
+	if _player != null and owned:
+		_player.inventory.set_capacity(maxi(24, _player.inventory.max_units))
+	if _bike != null and is_instance_valid(_bike):
+		_bike.set_pannier_equipped(owned)
 
 
 func _process(_delta: float) -> void:
@@ -204,7 +256,8 @@ func _on_station_activated(station_id: StringName, _actor: Node) -> void:
 		if _player != null:
 			_player.needs.comfort = minf(_player.needs.comfort + 20.0, 100.0)
 			_player.needs.energy = minf(_player.needs.energy + 6.0, 100.0)
-		status_message.emit("Banho rápido e água fresca na pia coletiva! (+Conforto)")
+		status_message.emit("Banho rápido na pia coletiva (+Conforto) · Espelho aberto!")
+		open_station_ui.emit(&"bathhouse")
 		return
 	if station_id == &"exit_gate":
 		var gate_status: Dictionary = get_exit_gate_status()

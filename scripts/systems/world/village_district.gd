@@ -186,7 +186,7 @@ func _build_bike_shelter(pos: Vector3, yaw: float) -> void:
 
 func _build_bathhouse(pos: Vector3, yaw: float) -> void:
 	var st: VillageStation = _create_station(
-		&"bathhouse", "[E] Vestiário & Pia Coletiva (+Conforto)", pos, yaw, Vector3(0.0, 1.1, -3.3)
+		&"bathhouse", "[E] Vestiário, Banho & Espelho (+Conforto)", pos, yaw, Vector3(0.0, 1.1, -3.3)
 	)
 	var body: StaticBody3D = _make_solid_body(st)
 

@@ -44,6 +44,17 @@ func set_time(p_day: int, p_hour: float) -> void:
 	Events.time_changed.emit(day_count, hour)
 
 
+func advance_hours(delta_hours: float) -> void:
+	if delta_hours <= 0.0 or is_nan(delta_hours) or is_inf(delta_hours):
+		return
+	hour += delta_hours
+	while hour >= 24.0:
+		hour -= 24.0
+		day_count += 1
+	apply_lighting()
+	Events.time_changed.emit(day_count, hour)
+
+
 func set_weather_modifiers(dim: float, fog_mult: float, fog_tint: Color) -> void:
 	_weather_dim = clampf(dim, 0.35, 1.0)
 	_weather_fog_mult = clampf(fog_mult, 0.5, 5.0)

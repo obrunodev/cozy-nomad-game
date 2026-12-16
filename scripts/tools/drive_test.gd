@@ -24,6 +24,7 @@ func run() -> void:
 	await _test_step_up_deck_foot_and_bike()
 	await _test_bicycle_mount_bridge_curve_and_climb()
 	await _test_pause_menu_and_hud_1080p_snapshot()
+	await WardrobeDriveChecks.run_pre_car_checks(self, _session)
 	await _test_end_to_end_purchase_old_car_and_drive()
 	await _test_full_session_save_and_reload()
 
@@ -537,6 +538,7 @@ func _test_full_session_save_and_reload() -> void:
 		and _session.village_manager.job_board.active_job.job_id == &"job_overlook_cargo",
 		"Reload preserva bico Tier 1 ativo"
 	)
+	WardrobeDriveChecks.verify_reload_persistence(self, _session)
 
 	# Salvar sentado em RelaxSpot deve serializar como ON_FOOT em ExitAnchor seguro!
 	var bench: RelaxSpot = _session.world.village.relax_spots[0]
