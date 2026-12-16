@@ -153,7 +153,8 @@ static func step_camera(
 		delta, player.current_state, player.is_third_person, step_smooth_y, veh_moving,
 		player.has_open_ui_menu(), player.is_on_floor(), Vector2(player.velocity.x, player.velocity.z).length(),
 		player.avatar_rig.gait_phase if player.avatar_rig != null else 0.0,
-		bike_pitch, relax_sway, bike_speed, bike_squat, bike_ground_off
+		bike_pitch, relax_sway, bike_speed, bike_squat, bike_ground_off,
+		player.is_sprinting_on_foot()
 	)
 
 

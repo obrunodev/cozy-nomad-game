@@ -16,6 +16,7 @@ const BACKPACK_BASE_LOCAL: Vector3 = Vector3(0.0, 0.32, 0.21)
 
 var appearance: AvatarAppearanceData = AvatarAppearanceData.create_default()
 var idle_fidget: AvatarIdleFidget = AvatarIdleFidget.new()
+var locomotion_pose: AvatarLocomotionPose = AvatarLocomotionPose.new()
 
 var torso_pivot: Node3D = null
 var head_pivot: Node3D = null
@@ -43,16 +44,9 @@ var _right_thigh_mi: MeshInstance3D = null
 var _right_shin_mi: MeshInstance3D = null
 
 var gait_phase: float = 0.0
-var _idle_time: float = 0.0
-var _smooth_move_blend: float = 0.0
-var _smooth_sprint_blend: float = 0.0
-var _land_dip: float = 0.0
-var _land_dip_vel: float = 0.0
+var idle_time: float = 0.0
 var _backpack_lag_y: float = 0.0
 var _backpack_lag_pitch: float = 0.0
-var _was_on_floor: bool = true
-var _prev_vy: float = 0.0
-var _last_step_half: int = 0
 var _built: bool = false
 var smooth_bike_pitch: float = 0.0
 
@@ -113,15 +107,16 @@ func reset_neutral_pose() -> void:
 		backpack_slot.visible = true
 		backpack_slot.position = BACKPACK_BASE_LOCAL
 		backpack_slot.rotation = Vector3.ZERO
-	_land_dip = 0.0
-	_land_dip_vel = 0.0
-	_smooth_move_blend = 0.0
-	_smooth_sprint_blend = 0.0
 	smooth_bike_pitch = 0.0
+	locomotion_pose.reset()
 	idle_fidget.reset()
 
 
-## Atualiza animação procedural a pé (idle vivo + fidgets aleatórios, caminhada/corrida e pulo/pouso).
+func get_air_blend() -> float:
+	return locomotion_pose.get_air_blend()
+
+
+## Atualiza animação procedural a pé (idle vivo + fidgets aleatórios, caminhada/corrida em relevo e pulo/pouso).
 func update_on_foot(
 	delta: float,
 	horiz_speed: float,
@@ -130,152 +125,15 @@ func update_on_foot(
 	is_sprinting: bool,
 	look_pitch_rad: float,
 	turn_rate_rad: float = 0.0,
-	is_third_person: bool = false
+	is_third_person: bool = false,
+	ground_pitch_rad: float = 0.0
 ) -> void:
 	if not _built:
 		return
-
-	# Garante alinhamento neutro do rig raiz ao voltar da bicicleta
-	transform = Transform3D.IDENTITY
-
-	# Detecta aterrissagem para pulso de compressão elástico
-	if on_floor and not _was_on_floor and _prev_vy < -1.8:
-		var impact: float = clampf(-_prev_vy / 11.0, 0.12, 0.95)
-		_land_dip = maxf(_land_dip, impact * 0.11)
-		_land_dip_vel = 0.0
-	_was_on_floor = on_floor
-	_prev_vy = vertical_vel
-
-	# Mola amortecida para compressão de aterrissagem
-	_land_dip_vel += (-_land_dip * 110.0 - _land_dip_vel * 16.0) * delta
-	_land_dip = clampf(_land_dip + _land_dip_vel * delta, -0.02, 0.14)
-
-	_idle_time += delta
-	var target_move: float = clampf(horiz_speed / 3.8, 0.0, 1.0)
-	var target_sprint: float = clampf((horiz_speed - 4.4) / 2.6, 0.0, 1.0) if is_sprinting else 0.0
-	var blend_t: float = 1.0 - exp(-12.0 * delta)
-	_smooth_move_blend = lerpf(_smooth_move_blend, target_move, blend_t)
-	_smooth_sprint_blend = lerpf(_smooth_sprint_blend, target_sprint, blend_t)
-	var move_blend: float = _smooth_move_blend
-	var sprint_blend: float = _smooth_sprint_blend
-
-	if on_floor and horiz_speed > 0.22:
-		var stride_freq: float = lerpf(5.6, 9.6, clampf(horiz_speed / 7.0, 0.0, 1.0))
-		gait_phase += delta * stride_freq
-		# Dispara passo no contato do calcanhar (picos de sin em PI/2 + k*PI)
-		var cur_half: int = int(floorf((gait_phase - PI * 0.5) / PI))
-		if cur_half != _last_step_half:
-			_last_step_half = cur_half
-			footstep_triggered.emit((cur_half % 2) == 0, clampf(horiz_speed / 7.0, 0.25, 1.0))
-	else:
-		# Retorna suavemente a fase para repouso quando parado
-		var nearest_pi: float = roundf(gait_phase / PI) * PI
-		gait_phase = lerpf(gait_phase, nearest_pi, clampf(delta * 9.0, 0.0, 1.0))
-		_last_step_half = int(floorf((gait_phase - PI * 0.5) / PI))
-
-	var fidget: AvatarIdleFidget.FidgetPose = idle_fidget.step(delta, on_floor and horiz_speed < 0.18)
-
-	var s: float = sin(gait_phase)
-	var c: float = cos(gait_phase)
-	var breathe: float = sin(_idle_time * 2.2)
-
-	var leg_amp: float = lerpf(0.54, 0.88, sprint_blend) * move_blend
-	var arm_amp: float = lerpf(0.46, 0.86, sprint_blend) * move_blend
-	var bob_amp: float = lerpf(0.024, 0.050, sprint_blend) * move_blend
-
-	# Quadril sobe no apoio médio (s = 0) e desce suavemente no impacto do passo (|s| = 1)
-	var walk_bob: float = (0.55 - absf(s)) * bob_amp
-	var torso_bob: float = walk_bob + breathe * 0.008 * (1.0 - move_blend * 0.7) - _land_dip
-	var hip_sway_x: float = -c * 0.015 * move_blend if on_floor else 0.0
-	var air_tuck: float = 0.0 if on_floor else clampf(0.35 + vertical_vel * 0.04, 0.10, 0.65)
-	var turn_bank: float = clampf(turn_rate_rad * 0.032, -0.11, 0.11) * move_blend
-
-	# Tronco e quadril
-	torso_pivot.position = Vector3(hip_sway_x, HIP_Y + torso_bob, 0.0) + fidget.torso_pos_offset
-	var lean_fwd: float = (-0.05 * move_blend - 0.12 * sprint_blend) if on_floor else -0.08
-	var torso_yaw: float = -s * 0.085 * move_blend if on_floor else 0.0
-	var torso_roll: float = (c * 0.028 * move_blend + turn_bank) if on_floor else 0.0
-	torso_pivot.rotation = Vector3(lean_fwd - _land_dip * 0.7, torso_yaw, torso_roll) + fidget.torso_rot_offset
-
-	# Cabeça: em 1ª pessoa segue o pitch do olhar; em 3ª pessoa mantém horizonte natural e olha na curva
-	var head_p: float = 0.0 if is_third_person else clampf(look_pitch_rad * 0.45, deg_to_rad(-28.0), deg_to_rad(28.0))
-	var turn_glance: float = clampf(turn_rate_rad * 0.075, -0.32, 0.32) * move_blend
-	head_pivot.rotation = Vector3(
-		head_p - torso_pivot.rotation.x * 0.45,
-		-torso_yaw * 0.65 + turn_glance,
-		breathe * 0.014 - turn_bank * 0.4
-	) + fidget.head_rot_offset
-
-	# Pernas e joelhos (joelho dobra durante o avanço/balanço da perna: cos(phase - 0.25) > 0)
-	left_leg_pivot.position = Vector3(-0.12 + hip_sway_x * 0.5, HIP_Y - _land_dip * 0.85, 0.0)
-	right_leg_pivot.position = Vector3(0.12 + hip_sway_x * 0.5, HIP_Y - _land_dip * 0.85, 0.0)
-
-	if on_floor:
-		var swing_c: float = cos(gait_phase - 0.25)
-		var l_hip: float = s * leg_amp + _land_dip * 2.4
-		var r_hip: float = -s * leg_amp + _land_dip * 2.4
-		var knee_gain: float = (0.68 + 0.42 * sprint_blend) * move_blend
-		var stance_ease: float = 0.07 * move_blend
-		var l_knee: float = -maxf(0.0, swing_c) * knee_gain - stance_ease - _land_dip * 4.5
-		var r_knee: float = -maxf(0.0, -swing_c) * knee_gain - stance_ease - _land_dip * 4.5
-		left_leg_pivot.rotation = Vector3(l_hip, 0.0, 0.0)
-		right_leg_pivot.rotation = Vector3(r_hip, 0.0, 0.0)
-		left_knee_pivot.rotation = Vector3(clampf(l_knee, -1.40, 0.0), 0.0, 0.0)
-		right_knee_pivot.rotation = Vector3(clampf(r_knee, -1.40, 0.0), 0.0, 0.0)
-	else:
-		left_leg_pivot.rotation = Vector3(0.45 * air_tuck, 0.0, 0.0)
-		right_leg_pivot.rotation = Vector3(-0.18 * air_tuck, 0.0, 0.0)
-		left_knee_pivot.rotation = Vector3(-0.82 * air_tuck, 0.0, 0.0)
-		right_knee_pivot.rotation = Vector3(-0.48 * air_tuck, 0.0, 0.0)
-
-	# Braços em oposição às pernas + dobra natural nos cotovelos + animações aleatórias ociosas
-	left_arm_pivot.position = SHOULDER_LOCAL_L
-	right_arm_pivot.position = SHOULDER_LOCAL_R
-	if on_floor:
-		var idle_sway: float = breathe * 0.032
-		var l_arm_x: float = -s * arm_amp
-		var r_arm_x: float = s * arm_amp
-		var l_elbow_x: float = lerpf(0.16, 0.72, sprint_blend) * move_blend + maxf(0.0, l_arm_x) * 0.42 + 0.08 * (1.0 - move_blend)
-		var r_elbow_x: float = lerpf(0.16, 0.72, sprint_blend) * move_blend + maxf(0.0, r_arm_x) * 0.42 + 0.08 * (1.0 - move_blend)
-		var l_arm_euler := Vector3(l_arm_x, 0.0, -0.06 - idle_sway)
-		var r_arm_euler := Vector3(r_arm_x, 0.0, 0.06 + idle_sway)
-		var l_elb_euler := Vector3(l_elbow_x, 0.0, 0.0)
-		var r_elb_euler := Vector3(r_elbow_x, 0.0, 0.0)
-
-		if fidget.use_left_arm_euler:
-			var keep_l: float = 1.0 - clampf(fidget.weight, 0.0, 1.0)
-			l_arm_euler = l_arm_euler * keep_l + fidget.left_arm_euler
-			l_elb_euler = l_elb_euler * keep_l + fidget.left_elbow_euler
-		if fidget.use_right_arm_euler:
-			var keep_r: float = 1.0 - clampf(fidget.weight, 0.0, 1.0)
-			r_arm_euler = r_arm_euler * keep_r + fidget.right_arm_euler
-			r_elb_euler = r_elb_euler * keep_r + fidget.right_elbow_euler
-
-		left_arm_pivot.basis = Basis.from_euler(l_arm_euler)
-		right_arm_pivot.basis = Basis.from_euler(r_arm_euler)
-		left_elbow_pivot.basis = Basis.from_euler(l_elb_euler)
-		right_elbow_pivot.basis = Basis.from_euler(r_elb_euler)
-
-		if fidget.use_left_arm_ik:
-			AvatarIKSolver.blend_arm_ik(
-				left_arm_pivot, left_elbow_pivot, SHOULDER_LOCAL_L,
-				fidget.left_hand_target, fidget.left_arm_pole,
-				ARM_UPPER_LEN, ARM_LOWER_LEN, clampf(fidget.weight * 3.0, 0.0, 1.0)
-			)
-		if fidget.use_right_arm_ik:
-			AvatarIKSolver.blend_arm_ik(
-				right_arm_pivot, right_elbow_pivot, SHOULDER_LOCAL_R,
-				fidget.right_hand_target, fidget.right_arm_pole,
-				ARM_UPPER_LEN, ARM_LOWER_LEN, clampf(fidget.weight * 3.0, 0.0, 1.0)
-			)
-	else:
-		left_arm_pivot.basis = Basis.from_euler(Vector3(0.32, 0.0, -0.42))
-		right_arm_pivot.basis = Basis.from_euler(Vector3(0.28, 0.0, 0.42))
-		left_elbow_pivot.basis = Basis.from_euler(Vector3(0.45, 0.0, 0.0))
-		right_elbow_pivot.basis = Basis.from_euler(Vector3(0.45, 0.0, 0.0))
-
-	# Balanço secundário suave na mochila (+ puxão ao ajeitar alças)
-	apply_backpack_lag(delta, torso_bob, move_blend, sprint_blend, fidget.backpack_y_offset)
+	locomotion_pose.update_on_foot(
+		self, delta, horiz_speed, vertical_vel, on_floor, is_sprinting,
+		look_pitch_rad, turn_rate_rad, is_third_person, ground_pitch_rad
+	)
 
 
 ## Acopla o avatar completamente à bicicleta (selim, guidão virando e pedais girando via IK analítico).
@@ -315,8 +173,8 @@ func update_sitting_relax(
 	if not _built:
 		return
 	idle_fidget.reset()
-	_idle_time += delta
-	var breathe: float = sin(_idle_time * 1.9)
+	idle_time += delta
+	var breathe: float = sin(idle_time * 1.9)
 	var clamped_yaw: float = clampf(look_yaw_rad, deg_to_rad(-48.0), deg_to_rad(48.0))
 	var clamped_pitch: float = clampf(look_pitch_rad * 0.35, deg_to_rad(-20.0), deg_to_rad(20.0))
 
@@ -375,8 +233,8 @@ func update_fishing(
 		return
 	idle_fidget.reset()
 	transform = Transform3D.IDENTITY
-	_idle_time += delta
-	var breathe: float = sin(_idle_time * 1.8)
+	idle_time += delta
+	var breathe: float = sin(idle_time * 1.8)
 	var lift: float = clampf(rod_lift, -0.45, 1.0)
 	var torso_pitch: float = -0.06 + lift * 0.10
 	torso_pivot.position = Vector3(0.0, HIP_Y - 0.02 + breathe * 0.006, 0.0)
@@ -422,7 +280,7 @@ func apply_backpack_lag(
 		return
 	var target_y: float = -torso_bob * 0.35 + extra_y
 	var target_pitch: float = -0.05 * move_blend - 0.06 * sprint_blend + absf(sin(gait_phase)) * 0.04 * move_blend
-	var rate: float = clampf(delta * 10.0, 0.0, 1.0)
+	var rate: float = 1.0 - exp(-10.0 * delta)
 	_backpack_lag_y = lerpf(_backpack_lag_y, target_y, rate)
 	_backpack_lag_pitch = lerpf(_backpack_lag_pitch, target_pitch, rate)
 	backpack_slot.position = BACKPACK_BASE_LOCAL + Vector3(0.0, clampf(_backpack_lag_y, -0.05, 0.07), 0.0)

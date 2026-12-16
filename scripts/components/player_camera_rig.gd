@@ -32,6 +32,8 @@ var _head_bob_offset: Vector3 = Vector3.ZERO
 var _current_fov_boost: float = 0.0
 var _bike_landing_dip: float = 0.0
 var _bike_landing_pitch: float = 0.0
+var _foot_landing_dip: float = 0.0
+var _foot_landing_dip_vel: float = 0.0
 
 
 func setup(p_pivot: Node3D, p_spring: SpringArm3D, p_camera: Camera3D) -> void:
@@ -62,6 +64,17 @@ func add_pitch(delta_rad: float) -> void:
 func apply_fov() -> void:
 	if camera != null:
 		camera.fov = clampf(GameSettings.fov + _current_fov_boost, 58.0, 96.0)
+
+
+func trigger_foot_landing(impact_vy: float) -> void:
+	if not GameSettings.head_bob_enabled:
+		return
+	var impact: float = clampf((-impact_vy - 1.8) / 10.0, 0.12, 1.0)
+	_foot_landing_dip_vel = minf(_foot_landing_dip_vel, -impact * 1.65)
+
+
+func get_foot_landing_dip() -> float:
+	return _foot_landing_dip
 
 
 func configure_target(
@@ -110,6 +123,8 @@ func configure_target(
 		_current_fov_boost = 0.0
 		_bike_landing_dip = 0.0
 		_bike_landing_pitch = 0.0
+		_foot_landing_dip = 0.0
+		_foot_landing_dip_vel = 0.0
 		apply_fov()
 		camera_pivot.position = Vector3(0.0, _current_eye_y, 0.0)
 		camera_spring.spring_length = _current_spring_len
@@ -137,7 +152,8 @@ func step(
 	sway_roll: float = 0.0,
 	bike_speed: float = 0.0,
 	bike_landing_squat: float = 0.0,
-	bike_ground_offset: float = 0.0
+	bike_ground_offset: float = 0.0,
+	is_sprinting: bool = false
 ) -> void:
 	var cam_t: float = 1.0 - exp(-11.0 * delta)
 	_current_spring_len = lerpf(_current_spring_len, _target_spring_len, cam_t)
@@ -180,7 +196,7 @@ func step(
 		)
 	_head_bob_offset = _head_bob_offset.lerp(target_bob, 1.0 - exp(-12.0 * delta))
 
-	# FOV dinâmico sutil (+3° a +5°) proporcional à velocidade e descida na bike
+	# FOV dinâmico sutil na bike (+3° a +5°) e na corrida a pé (+2.0° a +2.4°), somado ao GameSettings.fov
 	var target_fov_boost: float = 0.0
 	var bike_y_off: float = 0.0
 	var target_land_dip: float = 0.0
@@ -193,6 +209,20 @@ func step(
 		if GameSettings.head_bob_enabled and not menu_open:
 			target_land_dip = -bike_landing_squat * (0.40 if is_third_person else 0.58)
 			target_land_pitch = -bike_landing_squat * (0.20 if is_third_person else 0.34)
+	elif state == PlayerController.PlayerState.ON_FOOT and not menu_open and is_sprinting and horiz_speed > 3.8:
+		var sprint_t: float = clampf((horiz_speed - 3.8) / maxf(PlayerController.SPRINT_SPEED - 3.8, 0.5), 0.0, 1.0)
+		target_fov_boost = sprint_t * 2.4
+
+	if GameSettings.head_bob_enabled and not menu_open and (
+		state == PlayerController.PlayerState.ON_FOOT or state == PlayerController.PlayerState.CAMERA_MODE
+	):
+		var spring_dt: float = minf(delta, 0.04)
+		_foot_landing_dip_vel += (-_foot_landing_dip * 140.0 - _foot_landing_dip_vel * 20.0) * spring_dt
+		_foot_landing_dip = clampf(_foot_landing_dip + _foot_landing_dip_vel * spring_dt, -0.14, 0.025)
+	else:
+		_foot_landing_dip = 0.0
+		_foot_landing_dip_vel = 0.0
+
 	_current_fov_boost = lerpf(_current_fov_boost, target_fov_boost, 1.0 - exp(-5.2 * delta))
 	_bike_landing_dip = lerpf(_bike_landing_dip, target_land_dip, 1.0 - exp(-18.0 * delta))
 	_bike_landing_pitch = lerpf(_bike_landing_pitch, target_land_pitch, 1.0 - exp(-18.0 * delta))
@@ -200,9 +230,10 @@ func step(
 
 	if camera_pivot != null:
 		var bike_fp_z: float = -0.06 if (state == PlayerController.PlayerState.RIDING_BIKE and not is_third_person) else 0.0
+		var foot_dip_y: float = _foot_landing_dip * (0.70 if is_third_person else 1.0)
 		camera_pivot.position = Vector3(
 			_head_bob_offset.x,
-			_current_eye_y + step_smooth_y + _head_bob_offset.y + bike_y_off + _bike_landing_dip,
+			_current_eye_y + step_smooth_y + _head_bob_offset.y + bike_y_off + _bike_landing_dip + foot_dip_y,
 			bike_fp_z
 		)
 		apply_angles(state, is_third_person, bike_pitch, sway_roll)
@@ -223,6 +254,8 @@ func apply_angles(state: int, is_third_person: bool, bike_pitch: float = 0.0, sw
 	var extra_pitch: float = 0.0
 	if state == PlayerController.PlayerState.RIDING_BIKE:
 		extra_pitch = bike_pitch * (0.28 if is_third_person else 0.48) + _bike_landing_pitch
+	elif state == PlayerController.PlayerState.ON_FOOT and not is_third_person:
+		extra_pitch = _foot_landing_dip * 0.18
 	var clamped_x: float = clampf(
 		pitch + _current_pitch_offset + extra_pitch, deg_to_rad(-72.0), deg_to_rad(55.0)
 	)
