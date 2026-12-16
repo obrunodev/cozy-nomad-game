@@ -64,14 +64,22 @@ func open_market(tab: StringName = &"") -> void:
 	buy_tab_btn.text = "🛒 Comprar"
 	buy_tab_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buy_tab_btn.modulate = Color(1.0, 0.92, 0.60) if _market_tab == &"buy" else Color(0.75, 0.75, 0.72)
-	buy_tab_btn.pressed.connect(func() -> void: open_market(&"buy"))
+	buy_tab_btn.pressed.connect(func() -> void:
+		if _market_tab != &"buy":
+			UIAudioBank.play_ui(self, UIAudioBank.get_tab_switch_stream(), -8.0)
+		open_market(&"buy")
+	)
 	tabs_row.add_child(buy_tab_btn)
 
 	var sell_tab_btn := Button.new()
 	sell_tab_btn.text = "🌿 Vender Coleta"
 	sell_tab_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sell_tab_btn.modulate = Color(0.66, 0.96, 0.66) if _market_tab == &"sell" else Color(0.75, 0.75, 0.72)
-	sell_tab_btn.pressed.connect(func() -> void: open_market(&"sell"))
+	sell_tab_btn.pressed.connect(func() -> void:
+		if _market_tab != &"sell":
+			UIAudioBank.play_ui(self, UIAudioBank.get_tab_switch_stream(), -8.0)
+		open_market(&"sell")
+	)
 	tabs_row.add_child(sell_tab_btn)
 
 	if _market_tab == &"sell":
@@ -251,6 +259,8 @@ func open_fuel_pump() -> void:
 
 func close_menu() -> void:
 	if _panel != null:
+		if _panel.visible:
+			UIAudioBank.play_ui(self, UIAudioBank.get_menu_close_stream(), -8.0)
 		_panel.visible = false
 	if _player != null:
 		_player.set_ui_menu_open(&"village", false)
@@ -276,6 +286,8 @@ func _on_status_message(text: String) -> void:
 
 
 func _show(title: String, subtitle: String) -> void:
+	if not _panel.visible:
+		UIAudioBank.play_ui(self, UIAudioBank.get_menu_open_stream(), -8.0)
 	_title_label.text = title
 	_subtitle_label.text = subtitle
 	_subtitle_label.modulate = Color(0.84, 0.82, 0.78)

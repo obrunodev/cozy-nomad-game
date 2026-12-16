@@ -154,6 +154,15 @@ func set_camera_overlay_active(active: bool) -> void:
 	_camera_overlay_active = active
 
 
+func is_camera_overlay_active() -> bool:
+	return _camera_overlay_active
+
+
+func play_avatar_gesture(kind: StringName = &"place") -> void:
+	if avatar_rig != null:
+		avatar_rig.trigger_action_gesture(kind)
+
+
 func get_rain_protection() -> float:
 	return appearance.get_rain_protection() if appearance != null else 0.0
 
@@ -239,7 +248,7 @@ func teleport_to(world_pos: Vector3, yaw_rad: float = 0.0) -> void:
 
 
 func toggle_view_mode() -> void:
-	if current_state == PlayerState.CAMP_SHELTER or current_state == PlayerState.CAMERA_MODE:
+	if _camera_overlay_active or current_state == PlayerState.CAMP_SHELTER or current_state == PlayerState.CAMERA_MODE:
 		return
 	var next_tp: bool = not is_third_person
 	if current_state == PlayerState.ON_FOOT or current_state == PlayerState.FISHING:
@@ -369,7 +378,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and current_state == PlayerState.RIDING_BIKE:
 			if active_bike is BicycleController:
 				(active_bike as BicycleController).ring_bell()
-	elif event.is_action_pressed(&"toggle_camera"):
+	elif event.is_action_pressed(&"toggle_camera") and not _camera_overlay_active:
 		toggle_view_mode()
 	elif event.is_action_pressed(&"interact"):
 		if not _camera_overlay_active:

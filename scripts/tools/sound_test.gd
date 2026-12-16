@@ -10,6 +10,7 @@ func run() -> void:
 	await _test_synchronized_layers_and_audio_server()
 	await _test_cozy_music_stinger_and_peaks()
 	await _test_camp_radio_ambience_and_muffling()
+	await JuiceUxChecks.check_ui_audio_bank(self)
 	finish()
 
 

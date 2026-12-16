@@ -156,8 +156,10 @@ func open_camp_kit_menu() -> void:
 			_add_button("Comer %s (+%.0f fome, +%.0f conf.) [%d]" % [
 				sname, snack.hunger_restore, snack.comfort_restore, cnt
 			], func() -> void:
-				if _shop_ref.eat_snack(sid, _player.inventory, _player.needs) and _hud != null:
-					_hud.show_toast("Você comeu %s!" % sname, 2.4)
+				if _shop_ref.eat_snack(sid, _player.inventory, _player.needs):
+					UIAudioBank.play_ui(self, UIAudioBank.get_eat_snack_stream(), -5.5)
+					if _hud != null:
+						_hud.show_toast("Você comeu %s!" % sname, 2.4)
 				open_camp_kit_menu()
 			, true)
 
@@ -268,6 +270,8 @@ func close_menu() -> void:
 	if _ritual_ui != null and _ritual_ui.is_active():
 		_ritual_ui.cancel_ritual()
 	if _panel != null:
+		if _panel.visible:
+			UIAudioBank.play_ui(self, UIAudioBank.get_menu_close_stream(), -8.0)
 		_panel.visible = false
 	_set_cursor_for_menu(false)
 
@@ -339,6 +343,8 @@ func _set_cursor_for_menu(menu_open: bool) -> void:
 
 
 func _show_panel(title: String, subtitle: String) -> void:
+	if not _panel.visible:
+		UIAudioBank.play_ui(self, UIAudioBank.get_menu_open_stream(), -8.0)
 	_title_label.text = title
 	_subtitle_label.text = subtitle
 	_panel.visible = true

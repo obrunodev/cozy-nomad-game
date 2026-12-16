@@ -146,13 +146,13 @@ func collect_node(node: ForageNode, actor: Node) -> bool:
 
 	if _pickup_sfx != null and DisplayServer.get_name() != "headless":
 		_pickup_sfx.play()
+	if actor is PlayerController:
+		(actor as PlayerController).play_avatar_gesture(&"forage")
 	if _hud != null:
 		_hud.show_toast("+%d %s" % [node.quantity, node.display_name], 2.4)
 
 	_active_nodes.erase(node)
-	if node.get_parent() != null:
-		node.get_parent().remove_child(node)
-	node.queue_free()
+	node.play_collect_pop_and_free()
 	return true
 
 

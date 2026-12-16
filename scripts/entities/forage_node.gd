@@ -46,6 +46,27 @@ func interact(actor: Node) -> void:
 	collected_requested.emit(self, actor)
 
 
+## Executa micro-pop curto (~0,15 s) ao ser coletado antes de liberar o nó (limpeza imediata em headless).
+func play_collect_pop_and_free() -> void:
+	collected = true
+	if is_in_group(&"interactables"):
+		remove_from_group(&"interactables")
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		if get_parent() != null:
+			get_parent().remove_child(self)
+		queue_free()
+		return
+	var target: Node3D = _mesh_instance if _mesh_instance != null else self
+	var tw: Tween = create_tween()
+	tw.set_trans(Tween.TRANS_QUAD)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.tween_property(target, ^"scale", Vector3(1.22, 1.28, 1.22), 0.045)
+	tw.set_trans(Tween.TRANS_BACK)
+	tw.set_ease(Tween.EASE_IN)
+	tw.tween_property(target, ^"scale", Vector3(0.02, 0.02, 0.02), 0.105)
+	tw.tween_callback(queue_free)
+
+
 func _ensure_visual() -> void:
 	if _mesh_instance == null:
 		_mesh_instance = MeshInstance3D.new()

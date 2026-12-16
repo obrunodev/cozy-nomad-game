@@ -35,7 +35,6 @@ var _fill_rect: ColorRect = null
 var _golden_rect: ColorRect = null
 var _cursor_rect: ColorRect = null
 var _action_btn: Button = null
-var _chime_sfx: AudioStreamPlayer = null
 
 
 func _init() -> void:
@@ -44,7 +43,6 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 	_build_layout()
-	_build_sfx()
 
 
 func start_ritual(recipe: RecipeData, camp: CampManager, on_done: Callable = Callable()) -> void:
@@ -158,11 +156,11 @@ func _complete_cooking(perfect: bool) -> void:
 	elif perfect:
 		_hint_lbl.text = "★ CAPRICHADO! (+35% Conforto · buff Bem Alimentado · Clipe 15s)"
 		_hint_lbl.modulate = Color(1.0, 0.90, 0.42)
-		if _chime_sfx != null and DisplayServer.get_name() != "headless":
-			_chime_sfx.play()
+		UIAudioBank.play_ui(self, UIAudioBank.get_cooking_perfect_stream(), -5.0)
 	else:
 		_hint_lbl.text = "✔ Prato pronto! (Sabor Caseiro — nada foi desperdiçado)"
 		_hint_lbl.modulate = Color(0.66, 0.94, 0.68)
+		UIAudioBank.play_ui(self, UIAudioBank.get_cooking_done_stream(), -5.5)
 
 	ritual_finished.emit(_recipe.recipe_id, last_was_perfect)
 
@@ -175,15 +173,6 @@ func _update_bar_visuals() -> void:
 		_cursor_rect.anchor_left = p
 		_cursor_rect.anchor_right = p
 		_cursor_rect.color = Color(1.0, 0.94, 0.48) if is_in_golden_zone() else Color(0.98, 0.97, 0.94)
-
-
-func _build_sfx() -> void:
-	_chime_sfx = AudioStreamPlayer.new()
-	_chime_sfx.name = "RitualPerfectSFX"
-	_chime_sfx.bus = &"UI"
-	_chime_sfx.stream = ProceduralAudioBank.get_journal_chime_stream()
-	_chime_sfx.volume_db = -5.0
-	add_child(_chime_sfx)
 
 
 func _build_layout() -> void:

@@ -38,10 +38,14 @@ var _ghost_mat_ok: StandardMaterial3D = null
 var _ghost_mat_bad: StandardMaterial3D = null
 var _current_day: int = 1
 var _current_hour: float = 22.0
+var _ghost_hover_phase: float = 0.0
+var _ghost_tilt_roll: float = 0.0
+var _ghost_rot_sfx_cd: float = 0.0
 
 
 func _ready() -> void:
-	_setup_ghost_materials()
+	_ghost_mat_ok = CampPlacementJuiceHelper.make_ghost_material(true)
+	_ghost_mat_bad = CampPlacementJuiceHelper.make_ghost_material(false)
 	Events.time_changed.connect(_on_time_changed)
 
 
@@ -100,7 +104,7 @@ func has_placed_extra_prop(kind: StringName) -> bool:
 	return get_placed_extra_prop(kind) != null
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	if active_stove != null and is_instance_valid(active_stove):
@@ -109,6 +113,12 @@ func _process(_delta: float) -> void:
 		player.near_campfire = false
 
 	if not placing_kind.is_empty():
+		var fx: Vector2 = CampPlacementJuiceHelper.update_ghost_fx(
+			delta, _ghost_hover_phase, _ghost_tilt_roll, _ghost_mat_ok, _ghost_mat_bad
+		)
+		_ghost_hover_phase = fx.x
+		_ghost_tilt_roll = fx.y
+		_ghost_rot_sfx_cd = maxf(0.0, _ghost_rot_sfx_cd - delta)
 		_update_ghost_in_front_of_player()
 
 
@@ -146,7 +156,7 @@ func start_placing(kind: StringName) -> bool:
 
 	placing_kind = norm
 	placement_yaw_offset = 0.0
-	_ensure_ghost(norm)
+	_ghost_mesh = CampPlacementJuiceHelper.ensure_ghost_mesh(self, _ghost_mesh, norm, get_best_tent_tier())
 	_update_ghost_in_front_of_player()
 	return true
 
@@ -154,6 +164,9 @@ func start_placing(kind: StringName) -> bool:
 func cancel_placing() -> void:
 	placing_kind = &""
 	placement_yaw_offset = 0.0
+	_ghost_hover_phase = 0.0
+	_ghost_tilt_roll = 0.0
+	_ghost_rot_sfx_cd = 0.0
 	if _ghost_mesh != null:
 		_ghost_mesh.visible = false
 
@@ -163,6 +176,10 @@ func rotate_placement(delta_rad: float) -> void:
 	if placing_kind.is_empty():
 		return
 	placement_yaw_offset = wrapf(placement_yaw_offset + delta_rad, -PI, PI)
+	_ghost_tilt_roll = clampf(_ghost_tilt_roll + clampf(delta_rad * 0.25, -0.06, 0.06), -0.10, 0.10)
+	if absf(delta_rad) > 0.001 and _ghost_rot_sfx_cd <= 0.0:
+		UIAudioBank.play_sfx(self, UIAudioBank.get_placement_tick_stream(), -10.0)
+		_ghost_rot_sfx_cd = 0.06 if absf(delta_rad) >= deg_to_rad(10.0) else 0.11
 	_update_ghost_in_front_of_player()
 
 
@@ -180,8 +197,9 @@ func update_ghost_at(world_xz: Vector2, yaw: float) -> PlacementValidator.Valida
 	)
 	if _ghost_mesh != null:
 		_ghost_mesh.visible = true
-		_ghost_mesh.global_position = Vector3(world_xz.x, last_validation.ground_y, world_xz.y)
-		_ghost_mesh.global_rotation = Vector3(0.0, yaw, 0.0)
+		var hover_y: float = CampPlacementJuiceHelper.compute_ghost_hover_y(_ghost_hover_phase)
+		_ghost_mesh.global_position = Vector3(world_xz.x, last_validation.ground_y + hover_y, world_xz.y)
+		_ghost_mesh.global_rotation = Vector3(0.0, yaw, _ghost_tilt_roll)
 		_ghost_mesh.material_override = _ghost_mat_ok if last_validation.valid else _ghost_mat_bad
 	return last_validation
 
@@ -196,10 +214,16 @@ func confirm_placing() -> bool:
 	var yaw: float = _ghost_mesh.global_rotation.y
 	var kind: StringName = placing_kind
 	cancel_placing()
-	return place_at(kind, pos, yaw)
+	return place_at(kind, pos, yaw, true, true)
 
 
-func place_at(kind: StringName, world_xz: Vector2, yaw: float, consume_inventory: bool = true) -> bool:
+func place_at(
+	kind: StringName,
+	world_xz: Vector2,
+	yaw: float,
+	consume_inventory: bool = true,
+	interactive_juice: bool = false
+) -> bool:
 	if world == null or player == null:
 		return false
 	var norm: StringName = CampPropCatalog.normalize_id(kind)
@@ -237,6 +261,8 @@ func place_at(kind: StringName, world_xz: Vector2, yaw: float, consume_inventory
 		tent.global_rotation = Vector3(0.0, yaw, 0.0)
 		tent.interaction_requested.connect(_on_tent_interacted)
 		active_tent = tent
+		if interactive_juice:
+			CampPlacementJuiceHelper.on_prop_placed(self, norm, tent, tent.global_position, CampTent.FOOTPRINT_SIZE, player)
 		camp_status_message.emit("Barraca Iglu Conforto montada!" if tier >= 1 else "Barraca clássica montada!")
 		return true
 
@@ -252,11 +278,13 @@ func place_at(kind: StringName, world_xz: Vector2, yaw: float, consume_inventory
 		stove.global_rotation = Vector3(0.0, yaw, 0.0)
 		stove.interaction_requested.connect(_on_stove_interacted)
 		active_stove = stove
+		if interactive_juice:
+			CampPlacementJuiceHelper.on_prop_placed(self, norm, stove, stove.global_position, CampStove.FOOTPRINT_SIZE, player)
 		camp_status_message.emit("Fogareiro aceso!")
 		return true
 
 	if CampPropCatalog.is_extra_prop(norm):
-		return _spawn_extra_prop(norm, world_xz, yaw, validation.ground_y, consume_inventory)
+		return _spawn_extra_prop(norm, world_xz, yaw, validation.ground_y, consume_inventory, interactive_juice)
 
 	return false
 
@@ -274,6 +302,7 @@ func pack_tent() -> bool:
 	old_tent.queue_free()
 	var item_key: StringName = &"tent_igloo" if tier >= 1 else &"tent"
 	player.inventory.add_item(item_key, 1)
+	CampPlacementJuiceHelper.play_pack_sfx(self)
 	camp_status_message.emit("Barraca recolhida para a mochila.")
 	return true
 
@@ -287,6 +316,7 @@ func pack_stove() -> bool:
 		old_stove.get_parent().remove_child(old_stove)
 	old_stove.queue_free()
 	player.inventory.add_item(&"camp_stove", 1)
+	CampPlacementJuiceHelper.play_pack_sfx(self)
 	camp_status_message.emit("Fogareiro recolhido para a mochila.")
 	return true
 
@@ -310,6 +340,7 @@ func pack_extra_prop(kind: StringName) -> bool:
 		prop.get_parent().remove_child(prop)
 	prop.queue_free()
 	player.inventory.add_item(norm, 1)
+	CampPlacementJuiceHelper.play_pack_sfx(self)
 	camp_status_message.emit(String(CampPropCatalog.get_spec(norm).get("packed_toast", "Equipamento recolhido.")))
 	return true
 
@@ -391,6 +422,7 @@ func add_firewood_to_communal_firepit() -> bool:
 		camp_status_message.emit("Você precisa de 1x Lenha / Galhos Secos na mochila.")
 		return false
 	player.needs.apply_meal(0.0, 18.0, 4.0)
+	CampPlacementJuiceHelper.on_firewood_added(self)
 	camp_status_message.emit("Lenha na Fogueira Coletiva! Chamas aquecem o camping (+18 Conforto).")
 	return true
 
@@ -482,37 +514,6 @@ func _update_ghost_in_front_of_player() -> void:
 	update_ghost_at(Vector2(target_pos.x, target_pos.z), yaw)
 
 
-func _ensure_ghost(kind: StringName) -> void:
-	if _ghost_mesh == null:
-		_ghost_mesh = MeshInstance3D.new()
-		_ghost_mesh.name = "PlacementGhost"
-		_ghost_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_ghost_mesh)
-	if kind == &"tent":
-		_ghost_mesh.mesh = CampMeshes.get_tent_mesh_for_tier(get_best_tent_tier())
-	elif CampPropCatalog.is_extra_prop(kind):
-		_ghost_mesh.mesh = CampPropCatalog.get_ghost_mesh(kind)
-	else:
-		_ghost_mesh.mesh = CampMeshes.get_camp_stove_mesh()
-	_ghost_mesh.visible = true
-
-
-func _setup_ghost_materials() -> void:
-	_ghost_mat_ok = StandardMaterial3D.new()
-	_ghost_mat_ok.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ghost_mat_ok.albedo_color = Color(0.24, 0.88, 0.42, 0.56)
-	_ghost_mat_ok.emission_enabled = true
-	_ghost_mat_ok.emission = Color(0.16, 0.65, 0.28)
-	_ghost_mat_ok.emission_energy_multiplier = 0.5
-
-	_ghost_mat_bad = StandardMaterial3D.new()
-	_ghost_mat_bad.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ghost_mat_bad.albedo_color = Color(0.94, 0.24, 0.22, 0.58)
-	_ghost_mat_bad.emission_enabled = true
-	_ghost_mat_bad.emission = Color(0.76, 0.16, 0.14)
-	_ghost_mat_bad.emission_energy_multiplier = 0.5
-
-
 func _footprint_for(kind: StringName) -> Vector3:
 	if kind == &"tent":
 		return CampTent.FOOTPRINT_SIZE
@@ -522,7 +523,12 @@ func _footprint_for(kind: StringName) -> Vector3:
 
 
 func _spawn_extra_prop(
-	norm: StringName, world_xz: Vector2, yaw: float, ground_y: float, consume_inventory: bool
+	norm: StringName,
+	world_xz: Vector2,
+	yaw: float,
+	ground_y: float,
+	consume_inventory: bool,
+	interactive_juice: bool = false
 ) -> bool:
 	if has_placed_extra_prop(norm):
 		return false
@@ -547,6 +553,8 @@ func _spawn_extra_prop(
 		active_tripod.interaction_requested.connect(_on_tripod_interacted)
 	elif prop is CampDecorProp:
 		(prop as CampDecorProp).status_message.connect(_on_prop_status_message)
+	if interactive_juice:
+		CampPlacementJuiceHelper.on_prop_placed(self, norm, prop, prop.global_position, CampPropCatalog.get_footprint(norm), player)
 	camp_status_message.emit(String(CampPropCatalog.get_spec(norm).get("placed_toast", "Equipamento montado!")))
 	return true
 

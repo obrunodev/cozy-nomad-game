@@ -181,7 +181,7 @@ func build_session(load_existing_save: bool = false, save_path: String = SaveSys
 
 	vibetube_ui = VIBETUBE_UI_SCENE.instantiate() as VibeTubeUI
 	add_child(vibetube_ui)
-	vibetube_ui.setup(clip_capture, player, hud, lighting, journal, weather.forecast)
+	vibetube_ui.setup(clip_capture, player, hud, lighting, journal, weather.forecast, camp_manager)
 
 	pause_menu_ui = PAUSE_MENU_UI_SCENE.instantiate() as PauseMenuUI
 	add_child(pause_menu_ui)

@@ -49,6 +49,9 @@ var _backpack_lag_y: float = 0.0
 var _backpack_lag_pitch: float = 0.0
 var _built: bool = false
 var smooth_bike_pitch: float = 0.0
+var _gesture_kind: StringName = &""
+var _gesture_elapsed: float = 0.0
+var _gesture_duration: float = 0.35
 
 
 func setup(p_backpack_slot: Node3D, p_appearance: AvatarAppearanceData = null) -> void:
@@ -108,8 +111,20 @@ func reset_neutral_pose() -> void:
 		backpack_slot.position = BACKPACK_BASE_LOCAL
 		backpack_slot.rotation = Vector3.ZERO
 	smooth_bike_pitch = 0.0
+	_gesture_kind = &""
+	_gesture_elapsed = 0.0
 	locomotion_pose.reset()
 	idle_fidget.reset()
+
+
+func trigger_action_gesture(kind: StringName = &"place", duration: float = 0.35) -> void:
+	_gesture_kind = kind
+	_gesture_elapsed = 0.0
+	_gesture_duration = maxf(0.15, duration)
+
+
+func is_action_gesture_active() -> bool:
+	return not _gesture_kind.is_empty() and _gesture_elapsed < _gesture_duration
 
 
 func get_air_blend() -> float:
@@ -134,6 +149,7 @@ func update_on_foot(
 		self, delta, horiz_speed, vertical_vel, on_floor, is_sprinting,
 		look_pitch_rad, turn_rate_rad, is_third_person, ground_pitch_rad
 	)
+	_apply_action_gesture(delta, horiz_speed, on_floor)
 
 
 ## Acopla o avatar completamente à bicicleta (selim, guidão virando e pedais girando via IK analítico).
@@ -387,6 +403,38 @@ func _build_hierarchy(p_backpack_slot: Node3D) -> void:
 	right_leg_pivot.add_child(right_knee_pivot)
 	_right_shin_mi = _make_avatar_mesh_node("RightShinBootMesh")
 	right_knee_pivot.add_child(_right_shin_mi)
+
+
+func _apply_action_gesture(delta: float, horiz_speed: float, on_floor: bool) -> void:
+	if _gesture_kind.is_empty():
+		return
+	_gesture_elapsed += delta
+	if _gesture_elapsed >= _gesture_duration:
+		_gesture_kind = &""
+		_gesture_elapsed = 0.0
+		return
+	var u: float = clampf(_gesture_elapsed / _gesture_duration, 0.0, 1.0)
+	var env: float = sin(pow(u, 0.65) * PI)
+	var move_att: float = lerpf(1.0, 0.52, clampf(horiz_speed / 5.0, 0.0, 1.0))
+	var air_att: float = 1.0 if on_floor else (1.0 - locomotion_pose.get_air_blend() * 0.75)
+	var w: float = env * move_att * air_att
+	if w <= 0.002:
+		return
+	if _gesture_kind == &"forage":
+		torso_pivot.position.y -= 0.036 * w
+		torso_pivot.rotation.x -= 0.16 * w
+		head_pivot.rotation.x -= 0.10 * w
+		right_arm_pivot.basis = right_arm_pivot.basis * Basis.from_euler(Vector3(0.76 * w, 0.08 * w, -0.10 * w))
+		right_elbow_pivot.basis = right_elbow_pivot.basis * Basis.from_euler(Vector3(0.42 * w, 0.0, 0.0))
+		left_arm_pivot.basis = left_arm_pivot.basis * Basis.from_euler(Vector3(0.18 * w, 0.0, 0.0))
+	else:
+		torso_pivot.position.y -= 0.022 * w
+		torso_pivot.rotation.x -= 0.11 * w
+		head_pivot.rotation.x -= 0.08 * w
+		left_arm_pivot.basis = left_arm_pivot.basis * Basis.from_euler(Vector3(0.62 * w, -0.06 * w, 0.08 * w))
+		right_arm_pivot.basis = right_arm_pivot.basis * Basis.from_euler(Vector3(0.62 * w, 0.06 * w, -0.08 * w))
+		left_elbow_pivot.basis = left_elbow_pivot.basis * Basis.from_euler(Vector3(0.46 * w, 0.0, 0.0))
+		right_elbow_pivot.basis = right_elbow_pivot.basis * Basis.from_euler(Vector3(0.46 * w, 0.0, 0.0))
 
 
 func _make_avatar_mesh_node(node_name: String) -> MeshInstance3D:

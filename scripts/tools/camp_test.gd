@@ -48,6 +48,7 @@ func run() -> void:
 	await _test_cooking_ritual_and_buffs()
 	await _test_relax_spots_and_sitting_relax()
 	await _test_extra_props_and_tripod()
+	await JuiceUxChecks.run_camp_checks(self, _world, _player, _camp, _hud)
 
 	finish()
 
