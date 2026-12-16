@@ -75,12 +75,13 @@ static func step_riding_bike(
 		player.global_position = bike.global_position
 		player.global_rotation = Vector3(0.0, bike.global_rotation.y, 0.0)
 		if player.avatar_rig != null:
-			var pedal_eff: float = clampf(move_in.y, 0.0, 1.0) if bike.forward_speed > 0.3 else 0.0
 			player.avatar_rig.update_riding_bike(
 				delta, bike.get_bike_pivot_world_transform(), bike.get_rider_seat_world(),
 				bike.get_left_grip_world(), bike.get_right_grip_world(),
 				bike.get_left_pedal_world(), bike.get_right_pedal_world(),
-				player.camera_rig.orbit_yaw, player.camera_rig.pitch, pedal_eff
+				player.camera_rig.orbit_yaw, player.camera_rig.pitch,
+				bike.get_pedal_effort(), bike.get_crank_angle(),
+				bike.get_visual_pitch(), bike.get_landing_squat()
 			)
 	elif active_bike.has_method(&"drive_step"):
 		active_bike.call(
@@ -130,6 +131,30 @@ static func step_fishing(player: PlayerController, delta: float) -> void:
 	var day_sec: float = maxf(GameSettings.day_duration_seconds, 60.0)
 	var d_hours: float = (delta / day_sec) * 24.0
 	player.needs.step(d_hours, &"resting", false, player.is_raining, player.near_campfire, player.get_rain_protection())
+
+
+static func step_camera(
+	player: PlayerController, delta: float, step_smooth_y: float, bike_pitch: float, relax_sway: float
+) -> void:
+	var veh_moving: bool = false
+	var bike_speed: float = 0.0
+	var bike_squat: float = 0.0
+	var bike_ground_off: float = 0.0
+	if player.current_state == PlayerController.PlayerState.RIDING_BIKE and player.active_bike is BicycleController:
+		var bike: BicycleController = player.active_bike as BicycleController
+		bike_speed = bike.forward_speed
+		veh_moving = absf(bike_speed) > 1.0
+		bike_squat = bike.get_landing_squat()
+		bike_ground_off = bike.get_visual_ground_y()
+	elif player.current_state == PlayerController.PlayerState.DRIVING_VEHICLE and player.active_vehicle is VehicleController:
+		veh_moving = (player.active_vehicle as VehicleController).linear_velocity.length() > 1.5
+
+	player.camera_rig.step(
+		delta, player.current_state, player.is_third_person, step_smooth_y, veh_moving,
+		player.has_open_ui_menu(), player.is_on_floor(), Vector2(player.velocity.x, player.velocity.z).length(),
+		player.avatar_rig.gait_phase if player.avatar_rig != null else 0.0,
+		bike_pitch, relax_sway, bike_speed, bike_squat, bike_ground_off
+	)
 
 
 static func apply_exit_state(player: PlayerController, prev: PlayerController.PlayerState) -> void:

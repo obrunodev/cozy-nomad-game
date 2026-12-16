@@ -23,6 +23,7 @@ func run() -> void:
 	await _test_on_foot_and_hybrid_camera()
 	await _test_step_up_deck_foot_and_bike()
 	await _test_bicycle_mount_bridge_curve_and_climb()
+	await BikeFeelChecks.run_checks(self, _session)
 	await _test_pause_menu_and_hud_1080p_snapshot()
 	await WardrobeDriveChecks.run_pre_car_checks(self, _session)
 	await _test_end_to_end_purchase_old_car_and_drive()
