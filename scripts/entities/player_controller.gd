@@ -135,10 +135,12 @@ func get_aim_forward() -> Vector3:
 
 
 func set_camera_orbit_yaw(yaw_rad: float) -> void:
-	camera_rig.orbit_yaw = wrapf(yaw_rad, -PI, PI)
+	camera_rig.set_orbit_yaw(yaw_rad)
 	if (current_state == PlayerState.ON_FOOT and is_third_person) or current_state == PlayerState.SITTING_RELAX or current_state == PlayerState.FISHING:
 		_yaw = wrapf(_facing_yaw + camera_rig.orbit_yaw, -PI, PI)
 	camera_rig.apply_angles(current_state, is_third_person, _current_bike_pitch(), _current_relax_sway())
+	if camera_pivot != null:
+		camera_pivot.reset_physics_interpolation()
 
 
 func align_facing_yaw(target_yaw: float, reset_interp: bool = false) -> void:
@@ -409,17 +411,7 @@ func _physics_process(delta: float) -> void:
 	if visual_root != null and current_state != PlayerState.RIDING_BIKE:
 		visual_root.position = Vector3(0.0, _step_smooth_y, 0.0)
 
-	var veh_moving: bool = false
-	if current_state == PlayerState.RIDING_BIKE and active_bike is BicycleController:
-		veh_moving = absf((active_bike as BicycleController).forward_speed) > 1.0
-	elif current_state == PlayerState.DRIVING_VEHICLE and active_vehicle is VehicleController:
-		veh_moving = (active_vehicle as VehicleController).linear_velocity.length() > 1.5
-
-	camera_rig.step(
-		delta, current_state, is_third_person, _step_smooth_y, veh_moving, has_open_ui_menu(),
-		is_on_floor(), Vector2(velocity.x, velocity.z).length(),
-		avatar_rig.gait_phase if avatar_rig != null else 0.0, _current_bike_pitch(), _current_relax_sway()
-	)
+	PlayerSeatHelper.step_camera(self, delta, _step_smooth_y, _current_bike_pitch(), _current_relax_sway())
 
 
 func _physics_on_foot(delta: float) -> void:

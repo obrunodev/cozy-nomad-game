@@ -54,6 +54,7 @@ var _was_on_floor: bool = true
 var _prev_vy: float = 0.0
 var _last_step_half: int = 0
 var _built: bool = false
+var smooth_bike_pitch: float = 0.0
 
 
 func setup(p_backpack_slot: Node3D, p_appearance: AvatarAppearanceData = null) -> void:
@@ -116,6 +117,7 @@ func reset_neutral_pose() -> void:
 	_land_dip_vel = 0.0
 	_smooth_move_blend = 0.0
 	_smooth_sprint_blend = 0.0
+	smooth_bike_pitch = 0.0
 	idle_fidget.reset()
 
 
@@ -273,7 +275,7 @@ func update_on_foot(
 		right_elbow_pivot.basis = Basis.from_euler(Vector3(0.45, 0.0, 0.0))
 
 	# Balanço secundário suave na mochila (+ puxão ao ajeitar alças)
-	_update_backpack_lag(delta, torso_bob, move_blend, sprint_blend, fidget.backpack_y_offset)
+	apply_backpack_lag(delta, torso_bob, move_blend, sprint_blend, fidget.backpack_y_offset)
 
 
 ## Acopla o avatar completamente à bicicleta (selim, guidão virando e pedais girando via IK analítico).
@@ -287,70 +289,18 @@ func update_riding_bike(
 	right_pedal_world: Vector3,
 	head_look_yaw: float,
 	head_look_pitch: float,
-	pedal_effort: float
+	pedal_effort: float,
+	crank_angle: float = 0.0,
+	bike_pitch: float = 0.0,
+	landing_squat: float = 0.0
 ) -> void:
 	if not _built:
 		return
-	idle_fidget.reset()
-	var parent_node: Node3D = get_parent() as Node3D
-	if parent_node == null:
-		return
-
-	# Alinha o rig exatamente ao Transform3D do BikePivot (acompanha pitch, roll/lean e compressão!)
-	global_transform = bike_pivot_world
-
-	var rig_inv: Transform3D = global_transform.affine_inverse()
-	var seat_local: Vector3 = rig_inv * seat_world
-	var l_grip_local: Vector3 = rig_inv * left_grip_world
-	var r_grip_local: Vector3 = rig_inv * right_grip_world
-	var l_pedal_local: Vector3 = rig_inv * left_pedal_world
-	var r_pedal_local: Vector3 = rig_inv * right_pedal_world
-
-	_idle_time += delta
-	var sway_z: float = sin(_idle_time * 5.0) * 0.025 * pedal_effort
-
-	# Quadril assentado no selim + tronco inclinado para frente em postura de ciclista
-	torso_pivot.position = seat_local + Vector3(0.0, 0.0, 0.0)
-	var torso_pitch: float = -0.49 - 0.04 * pedal_effort
-	torso_pivot.rotation = Vector3(torso_pitch, 0.0, sway_z)
-
-	# Cabeça compensa a inclinação do tronco e acompanha o olhar livre da câmera
-	var clamped_yaw: float = clampf(head_look_yaw, deg_to_rad(-55.0), deg_to_rad(55.0))
-	var clamped_pitch: float = clampf(head_look_pitch * 0.45, deg_to_rad(-22.0), deg_to_rad(25.0))
-	head_pivot.rotation = Vector3(-torso_pitch * 0.88 + clamped_pitch, clamped_yaw, -sway_z * 0.5)
-
-	# Braços seguem exatamente as manoplas do guidão (IK 2-ossos no espaço do TorsoPivot)
-	left_arm_pivot.position = SHOULDER_LOCAL_L
-	right_arm_pivot.position = SHOULDER_LOCAL_R
-	var torso_inv: Transform3D = torso_pivot.transform.affine_inverse()
-	AvatarIKSolver.solve_arm_ik(
-		left_arm_pivot,
-		left_elbow_pivot,
-		SHOULDER_LOCAL_L,
-		torso_inv * l_grip_local,
-		Vector3(-0.38, -0.72, 0.58).normalized(),
-		ARM_UPPER_LEN,
-		ARM_LOWER_LEN
+	AvatarBikePoseHelper.update_riding_pose(
+		self, delta, bike_pivot_world, seat_world, left_grip_world, right_grip_world,
+		left_pedal_world, right_pedal_world, head_look_yaw, head_look_pitch,
+		pedal_effort, crank_angle, bike_pitch, landing_squat
 	)
-	AvatarIKSolver.solve_arm_ik(
-		right_arm_pivot,
-		right_elbow_pivot,
-		SHOULDER_LOCAL_R,
-		torso_inv * r_grip_local,
-		Vector3(0.38, -0.72, 0.58).normalized(),
-		ARM_UPPER_LEN,
-		ARM_LOWER_LEN
-	)
-
-	# Pernas e joelhos seguem os pedais com IK 2-ossos no plano sagital
-	var l_hip_pos: Vector3 = seat_local + Vector3(-0.12, 0.0, 0.0)
-	var r_hip_pos: Vector3 = seat_local + Vector3(0.12, 0.0, 0.0)
-	left_leg_pivot.position = l_hip_pos
-	right_leg_pivot.position = r_hip_pos
-	AvatarIKSolver.solve_leg_ik(left_leg_pivot, left_knee_pivot, l_pedal_local - l_hip_pos, LEG_UPPER_LEN, LEG_LOWER_LEN)
-	AvatarIKSolver.solve_leg_ik(right_leg_pivot, right_knee_pivot, r_pedal_local - r_hip_pos, LEG_UPPER_LEN, LEG_LOWER_LEN)
-
-	_update_backpack_lag(delta, sway_z * 0.2, pedal_effort * 0.4, 0.0)
 
 
 ## Pose relaxada sentada em banco ou deitada na rede (com balanço suave sincronizado).
@@ -414,7 +364,7 @@ func update_sitting_relax(
 		right_elbow_pivot.basis = Basis.from_euler(Vector3(0.88 if spot_kind == &"fire_bench" else 0.68, -0.14, 0.0))
 		if backpack_slot != null:
 			backpack_slot.visible = true
-			_update_backpack_lag(delta, breathe * 0.005, 0.0, 0.0)
+			apply_backpack_lag(delta, breathe * 0.005, 0.0, 0.0)
 
 
 ## Pose firme e relaxada de pesca na margem segurando a vara com as duas mãos.
@@ -456,7 +406,7 @@ func update_fishing(
 	)
 	if backpack_slot != null:
 		backpack_slot.visible = true
-		_update_backpack_lag(delta, breathe * 0.005, 0.0, 0.0)
+		apply_backpack_lag(delta, breathe * 0.005, 0.0, 0.0)
 
 
 func get_right_hand_world_transform() -> Transform3D:
@@ -465,7 +415,7 @@ func get_right_hand_world_transform() -> Transform3D:
 	return right_elbow_pivot.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, -0.23, -0.03))
 
 
-func _update_backpack_lag(
+func apply_backpack_lag(
 	delta: float, torso_bob: float, move_blend: float, sprint_blend: float, extra_y: float = 0.0
 ) -> void:
 	if backpack_slot == null:
